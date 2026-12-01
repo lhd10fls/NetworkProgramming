@@ -1,14 +1,13 @@
 # Đặc tả giao thức văn bản — Online Test System
 
-Tài liệu này mô tả thông điệp thực tế trên mạng của phiên bản hiện tại. `session.md` giải thích toàn bộ tiến trình vận hành; tài liệu này tập trung vào request, response, sự kiện và mã lỗi. Hai chế độ thi và luyện tập dùng chung tên hành động; phạm vi `ROOM` hoặc `PRACTICE` xác định đối tượng và quy tắc xử lý.
+Tài liệu này mô tả thông điệp thực tế giữa client và server. `session.md` giải thích toàn bộ tiến trình vận hành; tài liệu này tập trung vào request, response, sự kiện và mã lỗi. Hai chế độ thi và luyện tập dùng chung tên hành động; phạm vi `ROOM` hoặc `PRACTICE` xác định đối tượng và quy tắc xử lý.
 
 ## 1. Vận chuyển và ranh giới thông điệp
 
 - Client và server kết nối qua TCP/IPv4, mặc định cổng 9000.
 - Nội dung ứng dụng là chuỗi UTF-8. TCP vẫn vận chuyển byte và không tự giữ ranh giới thông điệp.
 - Mỗi request, response hoặc sự kiện là **một dòng kết thúc CRLF**, tức hai byte `0D 0A` (`\r\n`). Không gửi nguyên bốn ký tự gạch chéo/r/gạch chéo/n.
-- Không có header độ dài 4 byte như thiết kế ban đầu.
-- Dòng nội dung trên mạng tối đa 65.536 byte, chưa tính CRLF; độ dài tính theo byte UTF-8, không theo số chữ hiển thị.
+- Bộ nhận chấp nhận dòng nội dung tối đa 65.536 byte, chưa tính CRLF; độ dài tính theo byte UTF-8. Bộ gửi và bộ đệm nội bộ cũng có giới hạn dung lượng: quoting và escape cần thêm chỗ, nên không suy ra mọi nội dung dài 65.536 byte đều gửi được.
 - Một lần recv có thể chỉ nhận một phần dòng; bên nhận đọc tiếp đến CRLF. Nhiều dòng trong một lần gửi vẫn là nhiều thông điệp độc lập.
 - Thiếu CRLF thì bên nhận tiếp tục chờ. Dòng quá dài, NUL, LF đơn hoặc CR không có LF tiếp theo làm đóng kết nối; không bảo đảm có mã lỗi gửi lại.
 
@@ -27,7 +26,9 @@ JOIN ROOM "Phong hoc 1"\r\n
 
 Client chuẩn thường đặt tham số trong ngoặc kép ngay cả khi không có khoảng trắng. Ví dụ `JOIN ROOM "PhongA"` và `JOIN ROOM PhongA` cùng được hiểu là một yêu cầu. Server đặt dữ liệu phản hồi trong ngoặc kép; mã số, lý do lỗi và từ khóa cấu trúc không có ngoặc kép.
 
-Dữ liệu người dùng không chứa `|`, CR, LF, NUL hoặc ký tự điều khiển. Tầng nhập liệu chưa xác minh UTF-8 hợp lệ. Bộ codec hiện nhận một số escape theo cơ chế nội bộ; không dùng escape xuống dòng để đưa dữ liệu nhiều dòng vào tham số yêu cầu.
+Giao diện nhập liệu từ chối trường rỗng, quá giới hạn hoặc chứa `|`, CR, LF và ký tự điều khiển. Bộ giải mã trên socket từ chối ký tự `|`, CR, NUL và ký tự điều khiển khác LF. Nó chấp nhận escape `\"`, `\\` và `\n`; escape khác hoặc thiếu ngoặc kép đóng gây lỗi cú pháp. Riêng `\n` được giải mã thành LF nội bộ và chưa bị chặn đồng nhất ở mọi nhánh xử lý. ROW cũng được nhận diện trong bộ giải mã dùng chung. Vì vậy client phải dùng tham số một dòng, không gửi ROW hay escape xuống dòng trong dữ liệu request; không coi bộ giải mã là bộ kiểm tra chuỗi nghiêm ngặt cho mọi đầu vào. UTF-8 chưa được xác minh hợp lệ.
+
+TAB không được dùng thay dấu cách. Giữa các trường dữ liệu cần đúng một dấu cách; dấu cách thừa cuối dòng gây lỗi cú pháp. Lệnh có sai tên/phạm vi có thể bị xem là UNKNOWN_COMMAND. Trong request, giới hạn 16 trường được kiểm tra sau khi giải mã; mỗi thành phần ACTION, SCOPE và tham số đều tính là một trường.
 
 ### 2.2. Các tham số
 
@@ -35,7 +36,9 @@ Dữ liệu người dùng không chứa `|`, CR, LF, NUL hoặc ký tự điề
 |---|---|
 | username | Tên tài khoản, không rỗng, tối đa 32 byte, duy nhất trong database |
 | password | Mật khẩu đăng ký không rỗng, tối đa 128 byte; client cũng kiểm tra giới hạn khi nhập đăng nhập |
-| room_name | Tên phòng do người tạo nhập, tối đa 48 byte; không phải username hoặc topic |
+| room_name | Tên phòng do người tạo nhập, tối đa 48 byte |
+| owner | Username của người tạo phòng |
+| state | Trạng thái phòng: WAITING, RUNNING hoặc FINISHED |
 | practice_id | ID bài luyện tập do server cấp; khi gửi phải là số nguyên từ 1 đến 1.000.000.000 |
 | count | Số câu, từ 1 đến 50 và không vượt số câu hiện có trong ngân hàng |
 | duration | Thời lượng theo giây, từ 10 đến 86.400 |
@@ -45,6 +48,8 @@ Dữ liệu người dùng không chứa `|`, CR, LF, NUL hoặc ký tự điề
 | correct / total | Số câu đúng / tổng số câu; trường correct trong phản hồi điểm không phải ký tự đáp án đúng |
 | selected | Lựa chọn chính người thi đã lưu, hoặc chuỗi rỗng |
 | automatic | 0: nộp sớm; 1: server tự nộp khi hết giờ |
+
+Username và tên phòng được đối chiếu theo giá trị lưu trong SQLite với so sánh mặc định có phân biệt hoa/thường; không có bước tự chuyển chữ hoa/thường hoặc chuẩn hóa Unicode. Điểm là số câu đúng, không tự quy đổi sang thang 10. Câu không có lựa chọn không được tính đúng.
 
 Ngân hàng mẫu có 20 câu. Chọn 30 câu vẫn nằm trong giới hạn thiết kế 1–50 nhưng không đủ ngân hàng, nên trả `409 NOT_ENOUGH_QUESTIONS`. Không lặp lại câu để bù số lượng.
 
@@ -56,6 +61,7 @@ Ngân hàng mẫu có 20 câu. Chọn 30 câu vẫn nằm trong giới hạn thi
 ACTION [SCOPE] [PARAMETERS...]\r\n
 ```
 
+- Dấu ngoặc vuông và dấu ba chấm là ký hiệu mô tả, không thuộc dữ liệu truyền.
 - ACTION là hành động, ví dụ CREATE, ANSWER hoặc SUBMIT.
 - SCOPE xác định đối tượng: ROOM, PRACTICE; LIST dùng ROOMS vì hỏi danh sách phòng.
 - Thông tin tài khoản hiện tại lấy từ phiên gắn với socket, không gửi lại user_id hoặc token trong mỗi yêu cầu.
@@ -69,7 +75,7 @@ ACTION [SCOPE] [PARAMETERS...]\r\n
 | LOGIN username password | Xác minh mật khẩu, kiểm tra phiên trùng và xác thực kết nối | 111 |
 | LOGOUT | Xóa phiên đăng nhập nhưng giữ kết nối TCP | 112 |
 
-Project đã bỏ admin/student trong giao thức và giao diện, không có mã đăng ký admin. Bất kỳ tài khoản nào cũng có thể tạo phòng. Cột users.role chỉ được giữ để tương thích database cũ, không dùng phân quyền. Không còn yêu cầu thêm câu hỏi hoặc đổi mật khẩu.
+Mọi tài khoản có cùng quyền cơ bản. Quyền nghiệp vụ dựa vào người tạo phòng, thành viên phòng và người sở hữu bài cá nhân. Mật khẩu được băm PBKDF2 khi lưu trong users; phiên đăng nhập gắn với socket.
 
 ### 3.3. Hành động cho thi và luyện tập
 
@@ -93,6 +99,27 @@ Project đã bỏ admin/student trong giao thức và giao diện, không có m�
 
 AWAIT là hành động; WAITING là trạng thái. Các hành động CREATE, QUESTIONS, ANSWER, SUBMIT và STATUS dùng phạm vi ROOM hoặc PRACTICE. Phần SQL phân biệt dữ liệu phòng và bài cá nhân, vì cùng một câu hỏi có thể có nhiều lượt làm khác nhau.
 
+### 3.4. Request và lỗi thường gặp
+
+Tất cả hành động nghiệp vụ cần đăng nhập. Bảng này liệt kê các lỗi tiêu biểu, không thay thế danh sách đầy đủ ở mục 6.
+
+| Request | Lỗi tiêu biểu |
+|---|---|
+| REGISTER | 400 BAD_REQUEST; 409 USER_EXISTS; 500 PASSWORD_HASH |
+| LOGIN | 401 CREDENTIALS; 409 ALREADY_LOGGED_IN |
+| CREATE ROOM | 400 BAD_REQUEST; 409 ROOM_EXISTS; 409 NOT_ENOUGH_QUESTIONS |
+| CREATE PRACTICE | 400 BAD_REQUEST; 409 NOT_ENOUGH_QUESTIONS |
+| JOIN ROOM | 404 ROOM_NOT_FOUND; 409 ROOM_NOT_WAITING; 409 ROOM_FULL |
+| START ROOM | 403 FORBIDDEN; 409 NO_PARTICIPANTS; 409 ROOM_NOT_WAITING |
+| AWAIT / QUESTIONS ROOM | 404 ROOM_NOT_FOUND; 403 NOT_PARTICIPANT; 409 RESULT_NOT_READY |
+| ANSWER ROOM | 403 NOT_PARTICIPANT; 409 EXAM_CLOSED |
+| SUBMIT / STATUS ROOM | 403 NOT_PARTICIPANT; SUBMIT chưa có điểm có thể trả 409 EXAM_CLOSED |
+| QUESTIONS / ANSWER PRACTICE | 400 BAD_REQUEST; 409 PRACTICE_CLOSED |
+| SUBMIT / STATUS PRACTICE | 404 PRACTICE_NOT_FOUND; SUBMIT có nhánh 409 PRACTICE_CLOSED |
+| RESULTS ROOM | 404 ROOM_NOT_FOUND; 403 FORBIDDEN; 409 ROOM_NOT_FINISHED |
+
+LIST ROOMS và LOGOUT kiểm tra số trường; yêu cầu sai trả 400. Lỗi SQLite được xử lý tùy nhánh như mô tả mục 6.
+
 ## 4. Response — kết quả xử lý thành công
 
 ### 4.1. Cấu trúc
@@ -101,7 +128,7 @@ AWAIT là hành động; WAITING là trạng thái. Các hành động CREATE, Q
 CODE [DATA...]\r\n
 ```
 
-CODE xác định loại kết quả. DATA chứa các trường theo bảng dưới. Có mã chỉ xác nhận hành động, có mã mang đề hoặc điểm. Không suy ra “xong cả kỳ thi” từ mọi mã thành công: 120 chỉ xác nhận tạo phòng; 126 chỉ xác nhận lưu một lựa chọn.
+Các mã là quy ước của ứng dụng, không phải mã HTTP. CODE xác định loại kết quả. DATA chứa các trường theo bảng dưới. Có mã chỉ xác nhận hành động, có mã mang đề hoặc điểm. Không suy ra “xong cả kỳ thi” từ mọi mã thành công: 120 chỉ xác nhận tạo phòng; 126 chỉ xác nhận lưu một lựa chọn.
 
 | Mã | Dữ liệu sau mã | Ý nghĩa |
 |---|---|---|
@@ -130,7 +157,7 @@ ROW là từ khóa cấu trúc trong một dòng; ROW không có ngoặc kép. T
 
 ```text
 121 ROW "R" "PhongA" "WAITING" "2" "180" "owner"\r\n
-125 "PhongA" "1795000000" "2" ROW "Q" "1" "2 + 3 bằng bao nhiêu?" "4" "5" "6" "7" "" ROW "Q" "2" "Một tuần có mấy ngày?" "5" "7" "6" "8" "B"\r\n
+125 "PhongA" "1795000000" "1" ROW "Q" "1" "2 + 3 bằng bao nhiêu?" "4" "5" "6" "7" ""\r\n
 127 "1" "2"\r\n
 129 ROW "R" "alice" "1" "2" "0"\r\n
 131 "15" "1795000000" "2"\r\n
@@ -138,7 +165,7 @@ ROW là từ khóa cấu trúc trong một dòng; ROW không có ngoặc kép. T
 133 "1" "2"\r\n
 ```
 
-Timestamp và điểm chỉ minh họa. Trường selected=B ở cuối câu số 2 là lựa chọn người dùng đã lưu, không khẳng định B đúng. Server không truyền cột questions.correct trong đề.
+Timestamp và điểm chỉ minh họa. Trường cuối bản ghi câu hỏi là selected; nếu có giá trị B thì chỉ biểu diễn lựa chọn người thi đã lưu, không khẳng định B đúng. Server không truyền cột questions.correct trong đề.
 
 ### 4.3. Quan hệ request–response
 
@@ -160,6 +187,16 @@ Sự kiện có dạng như response nhưng không phải phản hồi chính c�
 ```
 
 receiver_thread nhận diện 210 và hiển thị riêng, tiếp tục đợi phản hồi chính nếu đang có request. Mất kết nối có thể không nhận được sự kiện, nhưng điểm đã lưu được lấy lại qua STATUS sau LOGIN. Luyện tập không phát sự kiện 210 riêng; server lưu điểm rồi client hỏi STATUS/SUBMIT để nhận 133.
+
+Ví dụ thứ tự có thể xảy ra khi một request đến đúng lúc hết giờ:
+
+```text
+C: STATUS ROOM PhongA\r\n
+S: 210 "PhongA" "1" "2"\r\n
+S: 127 "1" "2"\r\n
+```
+
+210 là sự kiện; 127 mới hoàn tất request STATUS trong ví dụ. Không bảo đảm mọi lần hết giờ đều có thứ tự này. Việc server lưu điểm không đồng nghĩa client chắc chắn đã nhận thông báo; giao thức không có xác nhận nhận sự kiện riêng.
 
 ## 6. Error response — phản hồi lỗi
 
@@ -210,7 +247,7 @@ Mã số phân nhóm, REASON phân biệt trường hợp cụ thể. Hai lỗi 
 
 Thứ tự kiểm tra quyết định lỗi đầu tiên được trả. Ví dụ START: chưa đăng nhập → 401; phòng không có → 404; không phải chủ phòng → 403; chưa có người → 409 NO_PARTICIPANTS; phòng không còn chờ → 409 ROOM_NOT_WAITING.
 
-Có giới hạn kế thừa trong code: một số lỗi INSERT tài khoản/phòng bị gộp vào USER_EXISTS/ROOM_EXISTS thay vì 500 DB; một số lỗi truy vấn không được phân biệt đầy đủ. Không khẳng định mọi lỗi SQLite đều trả 500. Nếu thất bại ngay khi mở/khởi tạo database, server báo Startup failed trước khi nhận client.
+Giới hạn xử lý lỗi: một số lỗi INSERT tài khoản/phòng bị gộp vào USER_EXISTS/ROOM_EXISTS thay vì 500 DB; một số lỗi truy vấn không được phân biệt đầy đủ. Không khẳng định mọi lỗi SQLite đều trả 500. Nếu thất bại ngay khi mở/khởi tạo database, server báo Startup failed trước khi nhận client.
 
 ### 6.3. Ví dụ đối chiếu thành công và lỗi
 
@@ -244,7 +281,7 @@ stateDiagram-v2
     RUNNING --> FINISHED: Tất cả đã nộp hoặc hết giờ
 ```
 
-Chỉ chủ phòng START; phải có ít nhất một người đã JOIN. Chủ phòng không tự động là thí sinh. AWAIT giữ chờ khoảng 30 giây, kiểm tra mỗi 100 ms; 124 khiến client gửi AWAIT lại. Khi phòng bắt đầu, AWAIT nhận 125; khi hỏi phòng đã kết thúc nhận 130. Không có chuỗi tự động bắt buộc 124 → 125 → 130 cho cùng một yêu cầu.
+Trạng thái phòng và tình trạng cá nhân khác nhau: một người có điểm rồi nhưng phòng vẫn RUNNING nếu còn người chưa nộp. Chỉ chủ phòng START; phải có ít nhất một người đã JOIN. Chủ phòng không tự động là thí sinh. AWAIT giữ chờ khoảng 30 giây, kiểm tra theo vòng lặp nghỉ 100 ms (thời gian thực còn phụ thuộc lập lịch và chờ khóa); 124 khiến client gửi AWAIT lại. Khi phòng bắt đầu, AWAIT nhận 125; khi hỏi phòng đã kết thúc nhận 130. Không có chuỗi tự động bắt buộc 124 → 125 → 130 cho cùng một yêu cầu.
 
 ```mermaid
 sequenceDiagram
@@ -280,12 +317,36 @@ CREATE PRACTICE → 131 ID/hạn giờ
 
 Tính giờ ngay khi tạo bài; không JOIN/AWAIT/START. Hết giờ, server tự lưu điểm; STATUS trả 133 khi đã chấm. UI hiện lấy câu tuần tự, chưa có nút quay lại câu trước dù giao thức cho cập nhật lựa chọn. Phòng dùng bộ đề chung cho nhiều thành viên, bài cá nhân thuộc một người; cùng ngân hàng không có nghĩa trộn các lượt làm.
 
+```mermaid
+sequenceDiagram
+    participant C as Client luyện tập
+    participant S as Server
+    C->>S: CREATE PRACTICE 2 180
+    S-->>C: 131 + ID, hạn giờ, số câu
+    loop Từng câu
+        C->>S: QUESTIONS PRACTICE id pos
+        S-->>C: 132 + câu và A–D
+        C->>S: ANSWER PRACTICE id pos choice
+        S-->>C: 126
+    end
+    alt Nộp trước hạn
+        C->>S: SUBMIT PRACTICE id
+        S-->>C: 133 + điểm
+    else Đến hạn trước khi nộp
+        S->>S: Tự chấm và lưu điểm
+        C->>S: STATUS PRACTICE id
+        S-->>C: 133 + điểm đã lưu
+    end
+```
+
+Sơ đồ mô tả các trao đổi được giao thức hỗ trợ; giao diện và bộ lập lịch có thể làm các bước nhận điểm diễn ra ở thời điểm khác nhau.
+
 ## 8. Cấu trúc triển khai và giới hạn
 
 - net.c: gửi/nhận dòng CRLF, quoting, ROW và ánh xạ mã. Dấu | là biểu diễn trường nội bộ, không truyền trên mạng. Các tên hành động nội bộ có cùng ACTION và SCOPE với request.
-- server.c: phân tích ACTION/SCOPE, kiểm tra quyền/trạng thái, xử lý SQLite và phát sự kiện. Bộ câu, lựa chọn và kết quả vẫn dùng các bảng riêng cho hai loại bài; bản sửa giao thức không di chuyển/xóa database.
+- server.c: phân tích ACTION/SCOPE, kiểm tra quyền/trạng thái, xử lý SQLite và phát sự kiện. Bộ câu, lựa chọn và kết quả dùng các bảng riêng cho hai loại bài.
 - client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ, nên một số thông báo terminal vẫn có dạng ERR|reason hoặc chuỗi nội bộ; đó không phải dữ liệu thô trên socket.
-- Không còn admin, thêm câu hỏi qua menu hoặc đổi mật khẩu. users.role giữ giá trị legacy để tương thích database cũ, không kiểm soát quyền. Ngân hàng mẫu quản lý ở seed_questions.c.
+- Ngân hàng mẫu quản lý ở seed_questions.c, nạp khi bảng questions rỗng. users.role là cột lưu trữ không dùng để kiểm soát quyền; quyền được xác định từ người sở hữu/thành viên trong database.
 - Chưa TLS hoặc giới hạn đăng nhập sai; PBKDF2 bảo vệ khi lưu, không mã hóa mạng. Chưa heartbeat/timeout nhận tổng quát. Khóa database chung và thăm dò AWAIT giới hạn khả năng chịu tải.
 - Giao thức cho lấy lại đề/điểm sau LOGIN, nhưng UI chưa có menu khôi phục bài đang chạy riêng. Phiên mất khi server khởi động lại; dữ liệu SQLite còn nếu dùng cùng file.
-- Bộ test tests/test_integration.py dùng TCP thật và database tạm: phân mảnh/gộp dòng, quoting/escape, UTF-8, phiên trùng/đóng AWAIT, khôi phục lựa chọn, không lộ đáp án, điểm, nhiều thành viên, restart và UI thật. Biên dịch lại cả client và server sau khi đổi code.
+- Bộ test tests/test_integration.py dùng TCP thật và database tạm: phân mảnh/gộp dòng, quoting/escape, UTF-8, phiên trùng/đóng AWAIT, khôi phục lựa chọn, không lộ đáp án, điểm, nhiều thành viên, restart và UI thật.

@@ -1,6 +1,6 @@
 # Luồng hoạt động và vòng đời phiên — Online Test System
 
-Tài liệu mô tả cách project hiện tại vận hành, từ khi server khởi động đến khi người dùng kết thúc phiên. Định dạng chính thức của lệnh và mã phản hồi nằm trong [protocol.md](protocol.md). Các ví dụ bên dưới là dữ liệu trên mạng của giao thức mới: văn bản UTF-8, dấu cách, mã số và kết thúc CRLF; không có tiền tố độ dài 4 byte.
+Tài liệu mô tả cách project hiện tại vận hành, từ khi server khởi động đến khi người dùng kết thúc phiên. Định dạng chính thức của lệnh và mã phản hồi nằm trong [protocol.md](protocol.md). Các ví dụ bên dưới là dữ liệu trên mạng: văn bản UTF-8, dấu cách, mã số và kết thúc CRLF. Trong các khối trao đổi, dòng request và response luôn là hai thông điệp riêng. Các ví dụ không ghi dấu kết thúc vẫn phải có CRLF khi gửi thật.
 
 ## 1. Các thành phần tham gia
 
@@ -53,6 +53,23 @@ sequenceDiagram
     C-->>U: Hiện kết quả
 ```
 
+### 3.1. Menu và điểm hoàn thành thao tác
+
+| Menu | Request / kết quả chính | Khi hoàn thành |
+|---|---|---|
+| Chưa đăng nhập: 1 Register | REGISTER → 110 | Tạo tài khoản xong, vẫn ở menu đăng nhập |
+| Chưa đăng nhập: 2 Login | LOGIN → 111 | Chuyển sang menu nghiệp vụ |
+| 1 List rooms | LIST ROOMS → 121 | In danh sách rồi quay lại menu |
+| 2 Create room | CREATE ROOM → 120 | Tạo phòng WAITING xong; chưa bắt đầu thi |
+| 3 Join room | JOIN → 122, AWAIT → 124/125/130 | 122 hoàn tất ghi danh; UI tiếp tục chờ và làm bài cho đến điểm hoặc lỗi |
+| 4 Start room | START ROOM → 123 | Chủ phòng quay lại menu, người thi nhận đề trên kết nối riêng |
+| 5 Results | RESULTS ROOM → 129 | In bảng điểm rồi quay lại menu |
+| 6 Practice | CREATE/QUESTIONS/ANSWER/SUBMIT hoặc STATUS PRACTICE | Có điểm là xong bài; nếu chỉ hỏi trạng thái RUNNING và về menu thì bài còn chạy |
+| 7 Logout | LOGOUT → 112 | Về menu đăng nhập, TCP vẫn mở |
+| 0 Exit | Đóng socket | Client kết thúc |
+
+Trong màn hình thi: nhập số câu để trả lời, r để làm mới, s rồi y để nộp. Lưu một lựa chọn không kết thúc bài. Mã số là dữ liệu socket; client giải mã sang dạng nội bộ để xử lý và có thể hiển thị ERR hoặc chuỗi trường thay vì nguyên mã số.
+
 ## 4. Đăng ký, đăng nhập và phiên
 
 Mỗi dòng trong ví dụ được gửi với hai ký tự CR LF thực tế ở cuối. Chuỗi ký hiệu `\r\n` chỉ dùng để minh họa, không phải bốn chữ được gõ lên mạng.
@@ -86,10 +103,10 @@ Người dùng chọn menu 6 Practice, nhập số câu và thời lượng. Cli
 
 ```text
 CREATE PRACTICE 2 180
-131 "15" "end_at" "2"
+131 "15" "1795000000" "2"
 ```
 
-Dòng đầu là yêu cầu; dòng sau là phản hồi minh họa. Khi chạy thật, end_at là số timestamp. Server kiểm tra count từ 1–50, duration từ 10–86400 giây và ngân hàng đủ câu. Server tạo practices cho tài khoản hiện tại, chọn cố định câu vào practice_questions, trả practice_id và end_at. Đồng hồ bắt đầu khi tạo bài, trước khi client lấy câu đầu tiên; thời gian tải đề cũng nằm trong thời lượng.
+Dòng đầu là yêu cầu; dòng sau là phản hồi minh họa. 1795000000 là timestamp minh họa; server tính hạn thực tế từ đồng hồ của mình. Server kiểm tra count từ 1–50, duration từ 10–86400 giây và ngân hàng đủ câu. Server tạo practices cho tài khoản hiện tại, chọn cố định câu vào practice_questions, trả practice_id và end_at. Đồng hồ bắt đầu khi tạo bài, trước khi client lấy câu đầu tiên; thời gian tải đề cũng nằm trong thời lượng.
 
 ### 5.2. Lấy câu và trả lời
 
@@ -113,7 +130,7 @@ SUBMIT PRACTICE 15
 
 Server so lựa chọn với đáp án đúng, lưu score và submitted_at trong practices. Nếu bài đã có điểm, SUBMIT/STATUS trả lại điểm đã lưu. Nếu người dùng bỏ qua câu, câu đó không được tính đúng.
 
-Nếu không nộp, monitor_thread tự chấm bài hết hạn; không có sự kiện 210 riêng cho luyện tập. Client dùng STATUS PRACTICE để hỏi: bài còn chạy trả 134 "RUNNING" "end_at", có điểm trả 133 "correct" "total". UI thông thường yêu cầu nộp/lấy trạng thái sau khi đã đi qua các câu.
+Nếu không nộp, monitor_thread tự chấm bài hết hạn; không có sự kiện 210 riêng cho luyện tập. Client dùng STATUS PRACTICE để hỏi: bài còn chạy trả 134 "RUNNING" "1795000000", có điểm trả 133 "1" "2". UI hỏi nộp sau khi đi qua các câu: y gửi SUBMIT, ký tự khác gửi STATUS rồi quay về menu. Nếu STATUS báo RUNNING thì bài chưa hoàn thành, dù thao tác giao diện đã kết thúc. Khi lời nhắc hết hạn, client gửi SUBMIT để lấy điểm. Server cũng kiểm tra hết giờ trước khi xử lý request; tại sát ranh giới thời gian có nhánh lỗi PRACTICE_CLOSED.
 
 ## 6. Luồng thi theo phòng
 
@@ -159,7 +176,7 @@ Server trả 123 cho chủ phòng. Người thi đang AWAIT nhận 125 khi luồ
 ### 6.4. Phát đề
 
 ```text
-125 "PhongA" "end_at" "2" ROW "Q" "1" "2 + 3 bằng bao nhiêu?" "4" "5" "6" "7" "" ROW "Q" "2" "Một tuần có mấy ngày?" "5" "7" "6" "8" ""
+125 "PhongA" "1795000000" "2" ROW "Q" "1" "2 + 3 bằng bao nhiêu?" "4" "5" "6" "7" "" ROW "Q" "2" "Một tuần có mấy ngày?" "5" "7" "6" "8" ""
 ```
 
 Đây là một dòng duy nhất, có CRLF ở cuối. ROW đánh dấu bản ghi trong dòng. Mỗi Q chứa vị trí, câu hỏi, bốn lựa chọn và lựa chọn đã lưu của chính người thi. Trường cuối rỗng nếu chưa trả lời. Server không gửi ký tự đáp án đúng. Client phân tích và hiển thị toàn bộ đề.
@@ -177,7 +194,7 @@ ANSWER ROOM PhongA 1 A
 
 Server kiểm tra người gửi là thành viên, phòng RUNNING, end_at chưa tới, chưa có kết quả và pos nằm trong đề. Lựa chọn được INSERT hoặc UPDATE vào exam_answers theo phòng/người/vị trí. Gửi lần sau thay lựa chọn lần trước; 126 chỉ xác nhận lưu, không công bố đúng/sai.
 
-Client hỏi STATUS ROOM trong lúc làm bài. Nếu chưa nộp, nhận 128 "RUNNING" "end_at"; nếu đã có điểm, nhận 127 "correct" "total". Đồng hồ server quyết định cho nhận đáp án; hiển thị đếm ngược phía client chỉ để hỗ trợ người dùng.
+Client hỏi STATUS ROOM trong lúc làm bài. Nếu chưa nộp, nhận 128 "RUNNING" "1795000000"; nếu đã có điểm, nhận 127 "1" "2". Đồng hồ server quyết định cho nhận đáp án; hiển thị đếm ngược phía client chỉ để hỗ trợ người dùng.
 
 ### 6.6. Nộp sớm
 
@@ -199,6 +216,35 @@ Server → Client: 210 "PhongA" "1" "2"
 ```
 
 210 là sự kiện chủ động cho người chưa nộp còn kết nối, có thể đến giữa yêu cầu và phản hồi chính. receiver_thread hiển thị thông báo và tiếp tục chờ phản hồi chính. Mất kết nối không bảo đảm nhận sự kiện, nhưng điểm đã lưu vẫn lấy lại được sau LOGIN.
+
+Ví dụ sự kiện xen giữa một yêu cầu và phản hồi chính:
+
+```text
+Client → Server: STATUS ROOM PhongA
+Server → Client: 210 "PhongA" "1" "2"
+Server → Client: 127 "1" "2"
+```
+
+Trong ví dụ, client hiển thị 210 nhưng vẫn đợi 127 để hoàn tất STATUS. Đây là thứ tự có thể xảy ra, không phải thứ tự bắt buộc ở mọi lượt nộp.
+
+```mermaid
+sequenceDiagram
+    participant U as Người thi
+    participant S as Server
+    participant D as SQLite
+    U->>S: ANSWER ROOM PhongA 1 B
+    S->>D: Lưu lựa chọn
+    S-->>U: 126
+    alt Người dùng nộp trước hạn
+        U->>S: SUBMIT ROOM PhongA
+        S->>D: Lưu điểm, automatic=0
+        S-->>U: 127 + điểm
+    else Người dùng chưa nộp khi hết giờ
+        S->>D: Tự chấm và lưu điểm, automatic=1
+        S-->>U: 210 + điểm nếu còn kết nối
+    end
+    S->>D: FINISHED khi tất cả nộp hoặc hết giờ
+```
 
 ### 6.8. Bảng điểm
 
@@ -223,7 +269,7 @@ stateDiagram-v2
 1. Hàm giao diện trong client.c tạo chuỗi lệnh nội bộ.
 2. request gọi send_frame trong net.c. Codec giữ hành động và phạm vi của yêu cầu, chuyển dấu phân trường nội bộ thành dấu cách, quoting và thêm CRLF.
 3. send_all lặp đến khi gửi đủ chuỗi. TCP có thể chia nhỏ/gộp dữ liệu.
-4. recv_frame phía server đọc đến CRLF, giới hạn độ dài, giải mã chuỗi sang dạng nội bộ; không đọc 4 byte độ dài như bản cũ.
+4. recv_frame phía server đọc đến CRLF, giới hạn độ dài, giải mã chuỗi sang dạng nội bộ.
 5. client_thread gọi dispatch dưới db_mutex để kiểm tra và xử lý lệnh. Với AWAIT, thực hiện vòng chờ và nhả khóa giữa các lượt.
 6. Server tạo phản hồi nội bộ; send_to_client dùng send_mutex ngăn phản hồi và sự kiện ghi chồng trên cùng socket. Codec đổi sang mã số, dấu cách, ROW và CRLF trên mạng.
 7. receiver_thread phía client giải mã, chuyển phản hồi cho request hoặc hiển thị sự kiện 210.
@@ -270,9 +316,9 @@ Khi server dừng, các phiên bộ nhớ mất. Sau khi server chạy lại, d�
 
 ## 10. Lỗi và giới hạn cần giải thích
 
-Mỗi lỗi nghiệp vụ gửi mã nhóm và lý do: 400 sai yêu cầu, 401 xác thực, 403 quyền, 404 không tìm thấy, 409 sai trạng thái/xung đột, 500 lỗi xử lý. Xem protocol.md cho danh sách cụ thể. Một số lỗi SQLite kế thừa có thể được gộp thành lỗi xung đột; không phải lỗi SQLite nào cũng trả 500 DB. Dòng hỏng hoặc kết nối đứt có thể đóng socket mà không có mã lỗi.
+Mỗi lỗi nghiệp vụ gửi mã nhóm và lý do: 400 sai yêu cầu, 401 xác thực, 403 quyền, 404 không tìm thấy, 409 sai trạng thái/xung đột, 500 lỗi xử lý. Xem protocol.md cho danh sách cụ thể. Một số lỗi SQLite có thể được gộp thành lỗi xung đột; không phải lỗi SQLite nào cũng trả 500 DB. Dòng hỏng hoặc kết nối đứt có thể đóng socket mà không có mã lỗi.
 
-Chưa có TLS, giới hạn thử mật khẩu liên tục hoặc heartbeat. PBKDF2 bảo vệ mật khẩu lưu trong database; không che chữ khi gõ và không mã hóa mạng. UI không còn thêm câu hỏi/đổi mật khẩu. Một khóa database chung giúp tuần tự hóa truy cập nhưng có thể làm chậm nhiều yêu cầu đồng thời. Registry phiên chỉ dùng trong một server. Bộ client/server mới phải cùng dùng giao thức CRLF; bản cũ length-prefix không tương thích.
+Chưa có TLS, giới hạn thử mật khẩu liên tục hoặc heartbeat. PBKDF2 bảo vệ mật khẩu lưu trong database; không che chữ khi gõ và không mã hóa mạng. Một khóa database chung giúp tuần tự hóa truy cập nhưng có thể làm chậm nhiều yêu cầu đồng thời. Registry phiên chỉ dùng trong một server. Client và server cùng sử dụng giao thức CRLF mô tả trong protocol.md.
 
 ## 11. Kịch bản tự kiểm tra theo trình tự
 
@@ -285,6 +331,13 @@ Chưa có TLS, giới hạn thử mật khẩu liên tục hoặc heartbeat. PBK
 7. Đăng xuất, đăng nhập lại; kiểm tra dữ liệu được giữ khi dùng cùng database.
 8. Bộ tự động: python tests/test_integration.py. Test dùng database tạm, không xóa question.db thật.
 
-## Tài khoản thống nhất và tương thích database
 
-Ứng dụng đã bỏ vai trò admin/student và EXAM_ADMIN_CODE khỏi đăng ký, đăng nhập, menu và kiểm tra quyền. REGISTER chỉ nhận username password, LOGIN trả 111 không có tham số role. Quyền phụ thuộc người tạo phòng, thành viên phòng hoặc chủ bài cá nhân. Cột users.role được giữ như dữ liệu tương thích với database cũ; tài khoản mới ghi giá trị legacy student để đáp ứng ràng buộc cũ, không dùng cột này để phân quyền. Tài khoản admin cũ vẫn đăng nhập được như mọi tài khoản. Không xóa hoặc ghi đè question.db.
+## 12. Bằng chứng kiểm thử
+
+| Nhóm test | Nội dung kiểm tra |
+|---|---|
+| test_text_protocol | Request chia nhỏ, nhiều request cùng lần gửi, quyền chủ phòng, lưu/đổi đáp án, điểm phòng và luyện tập, hết giờ, client thật hiển thị tiếng Việt |
+| test_sessions_results_restart | Phiên trùng, đóng AWAIT và đăng nhập lại, đáp án được khôi phục, đề không có trường đáp án đúng, mật khẩu băm, bảng điểm nhiều người và dữ liệu sau restart |
+| test_quoting_escape_and_validation | Tên có dấu cách/ngoặc kép/backslash, UTF-8, cú pháp sai, giới hạn giá trị, sai mật khẩu và tự chấm luyện tập |
+
+Bộ test kiểm tra các trường hợp được liệt kê, không chứng minh mọi đầu vào hoặc sự cố đều đã được xử lý. Khi chạy demo cần dùng cùng file database để giữ tài khoản và lịch sử.
