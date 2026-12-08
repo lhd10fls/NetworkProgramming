@@ -16,7 +16,7 @@ Tài liệu này thay mô tả phiên bản giao thức cũ. Chạy build-window
 | Bắt đầu (1) | START ROOM; AWAIT ROOM nhận 125 đề |
 | Nộp bài (3) | SUBMIT ROOM trả 127; hết giờ tự chấm và gửi 210 |
 | Kết quả phòng (1) | RESULTS ROOM trả 129 khi FINISHED |
-| Log (1) | Bảng logs trong question.db |
+| Log (1) | Hàm log_event trong server.c ghi bảng logs của SQLite và ghi nối tiếp file logs/server.log qua log_file_event; có thời gian, user_id, event, detail và mutex bảo vệ file |
 
 ## Thay đổi cần biết
 

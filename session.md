@@ -298,7 +298,7 @@ Khi server dừng, các phiên bộ nhớ mất. Sau khi server chạy lại, d�
 | practices | Tạo bài cá nhân, hạn giờ và điểm |
 | practice_questions | Bộ câu cố định của bài cá nhân |
 | practice_answers | Lựa chọn bài cá nhân |
-| logs | Hoạt động tài khoản, phòng, nộp bài, khởi động, ngắt kết nối |
+| logs | Hoạt động tài khoản, phòng, nộp bài, khởi động, ngắt kết nối; log_event đồng thời ghi nối tiếp file logs/server.log trong thư mục đang chạy server |
 
 | File/hàm | Công việc |
 |---|---|

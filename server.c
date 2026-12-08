@@ -9,6 +9,12 @@
 #include <stdarg.h>
 #include <time.h>
 #include <ctype.h>
+#include <errno.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 #ifndef _WIN32
 #include <sys/select.h>
 #endif
@@ -19,6 +25,7 @@
 
 static sqlite3 *db;
 static pthread_mutex_t db_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static volatile int running = 1;
 
 typedef struct {
@@ -74,13 +81,58 @@ static int scalar(sqlite3_stmt *s) {
     sqlite3_finalize(s);
     return value;
 }
+/* Escape control characters so user-controlled data cannot forge log lines. */
+static void log_text(FILE *file, const char *text) {
+    for (const unsigned char *p = (const unsigned char *)(text ? text : ""); *p; ++p) {
+        if (*p == '"' || *p == '\\') { fputc('\\', file); fputc(*p, file); }
+        else if (*p < 32 || *p == 127) fprintf(file, "\\x%02X", (unsigned)*p);
+        else fputc(*p, file);
+    }
+}
+static void log_file_event(int user, const char *event, const char *detail) {
+    pthread_mutex_lock(&log_mutex);
+#ifdef _WIN32
+    int created = _mkdir("logs");
+#else
+    int created = mkdir("logs", 0755);
+#endif
+    if (created != 0 && errno != EEXIST) {
+        perror("Cannot create log directory");
+        pthread_mutex_unlock(&log_mutex);
+        return;
+    }
+    FILE *file = fopen("logs/server.log", "a");
+    if (!file) { perror("Cannot open logs/server.log"); }
+    else {
+        time_t now = time(NULL);
+        struct tm *local = localtime(&now);
+        char stamp[32] = "unknown-time";
+        if (local) strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", local);
+        fprintf(file, "%s user_id=%d event=\"", stamp, user);
+        log_text(file, event);
+        fputs("\" detail=\"", file);
+        log_text(file, detail);
+        fputs("\"\n", file);
+        int failed = ferror(file);
+        if (fclose(file) != 0) failed = 1;
+        if (failed) fprintf(stderr, "Cannot write logs/server.log\n");
+    }
+    pthread_mutex_unlock(&log_mutex);
+}
+/* Existing callers hold db_mutex; file writes also have their own mutex. */
 static void log_event(int user, const char *event, const char *detail) {
+    log_file_event(user, event, detail);
     sqlite3_stmt *s;
-    if (!prep(&s, "INSERT INTO logs(user_id,event,detail) VALUES(NULLIF(?,0),?,?)")) return;
+    if (!prep(&s, "INSERT INTO logs(user_id,event,detail) VALUES(NULLIF(?,0),?,?)")) {
+        fprintf(stderr, "Cannot prepare activity log: %s\n", sqlite3_errmsg(db));
+        return;
+    }
     sqlite3_bind_int(s, 1, user);
     sqlite3_bind_text(s, 2, event, -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(s, 3, detail ? detail : "", -1, SQLITE_TRANSIENT);
-    sqlite3_step(s); sqlite3_finalize(s);
+    if (sqlite3_step(s) != SQLITE_DONE)
+        fprintf(stderr, "Cannot save activity log: %s\n", sqlite3_errmsg(db));
+    sqlite3_finalize(s);
 }
 static void append(char *out, size_t cap, const char *fmt, ...) {
     size_t n = strlen(out);

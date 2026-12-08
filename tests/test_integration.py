@@ -42,13 +42,13 @@ class Peer:
         self.sock.close()
 
 
-def start_server(port, db_path, seed=False):
+def start_server(port, db_path, seed=False, cwd=ROOT):
     env = os.environ.copy()
     if not seed:
         env["EXAM_SKIP_SEED"] = "1"
     else:
         env.pop("EXAM_SKIP_SEED", None)
-    proc = subprocess.Popen([str(SERVER), str(port), str(db_path)], cwd=ROOT, env=env,
+    proc = subprocess.Popen([str(SERVER), str(port), str(db_path)], cwd=cwd, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     for _ in range(100):
         if proc.poll() is not None:
@@ -305,8 +305,51 @@ def test_quoting_escape_and_validation():
             stop_server(server)
 
 
+def test_activity_log_file():
+    from concurrent.futures import ThreadPoolExecutor
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder) / "question.db"
+        log_path = Path(folder) / "logs" / "server.log"
+        port = port_available()
+        server = start_server(port, db_path, seed=True, cwd=folder)
+        try:
+            def activity(i):
+                peer = Peer(port)
+                try:
+                    assert peer.ask(f"REGISTER logger{i} secret-not-for-log") == "110"
+                    assert peer.ask(f"LOGIN logger{i} secret-not-for-log") == "111"
+                    assert peer.ask(f'CREATE ROOM "Phong {i}" 1 60') == "120"
+                    assert peer.ask("LOGOUT") == "112"
+                finally:
+                    peer.close()
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                list(pool.map(activity, range(6)))
+            before = log_path.read_bytes()
+            lines = before.decode("utf-8").splitlines()
+            assert sum('event="REGISTER"' in line for line in lines) == 6
+            assert sum('event="LOGIN"' in line for line in lines) == 6
+            assert sum('event="CREATE_ROOM"' in line for line in lines) == 6
+            assert sum('event="LOGOUT"' in line for line in lines) == 6
+            assert all(' user_id=' in line and ' event="' in line and ' detail="' in line
+                       and line.endswith('"') for line in lines)
+            assert b"secret-not-for-log" not in before
+            with closing(sqlite3.connect(db_path)) as conn:
+                assert conn.execute("SELECT COUNT(*) FROM logs WHERE event='CREATE_ROOM'").fetchone()[0] == 6
+        finally:
+            stop_server(server)
+        preserved = log_path.read_bytes()
+        server = start_server(port, db_path, cwd=folder)
+        try:
+            after = log_path.read_bytes()
+            assert after.startswith(preserved)
+            assert after.count(b'event="SERVER_STARTED"') == 2
+        finally:
+            stop_server(server)
+
+
 if __name__ == "__main__":
-    for test in (test_text_protocol, test_sessions_results_restart, test_quoting_escape_and_validation):
+    for test in (test_text_protocol, test_sessions_results_restart, test_quoting_escape_and_validation,
+                 test_activity_log_file):
         test()
         print(f"PASS: {test.__name__}")
     print("All text protocol integration checks passed.")

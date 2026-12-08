@@ -42,6 +42,26 @@ Cần GCC, `make`, SQLite development headers, OpenSSL development headers và p
 make
 ```
 
+## Ghi log hoạt động
+
+Server tự tạo thư mục `logs` và ghi nối tiếp vào `logs/server.log`, tính từ thư mục đang chạy server. Khởi động lại không xóa log cũ. Bảng `logs` trong SQLite vẫn lưu các sự kiện như trước; file log dùng chung cho các database nếu chạy từ cùng một thư mục.
+
+Mỗi dòng có thời gian địa phương của máy server, `user_id` (0 là sự kiện chưa gắn tài khoản), `event` và `detail`. Các sự kiện gồm khởi động server, đăng ký, đăng nhập thành công/thất bại, từ chối phiên trùng, đăng xuất, ngắt kết nối, tạo/tham gia/bắt đầu/kết thúc phòng, bắt đầu và nộp bài thi/luyện tập, tự nộp khi hết giờ. Chưa ghi từng yêu cầu đọc hoặc từng lần đổi đáp án. Không ghi mật khẩu hay đáp án đúng. `detail` có thể rỗng; không phải sự kiện nào cũng chứa ID bài hoặc tên phòng.
+
+```text
+2026-12-09 14:00:00 user_id=0 event="SERVER_STARTED" detail=""
+2026-12-09 14:01:00 user_id=1 event="LOGIN" detail="success"
+2026-12-09 14:02:00 user_id=1 event="CREATE_ROOM" detail="Phong A"
+```
+
+Các luồng trong một tiến trình server ghi file qua mutex. Ký tự điều khiển trong dữ liệu được escape để giữ mỗi sự kiện trên một dòng. Nếu ghi file hoặc bảng log thất bại, server báo qua stderr và vẫn tiếp tục xử lý; hai nơi lưu log không phải một giao dịch nguyên tử. File chưa có cơ chế tự xoay vòng, cần lưu trữ/dọn định kỳ nếu chạy lâu dài. Các file `*.log` đã được loại khỏi Git bằng `.gitignore`.
+
+Theo dõi log trong PowerShell (mở terminal tại thư mục project):
+
+```powershell
+Get-Content .\logs\server.log -Tail 20 -Wait
+```
+
 ## Chạy và thử bằng giao diện
 
 Mở ít nhất ba terminal:
