@@ -4,7 +4,7 @@
 
 ## Luồng hoạt động
 
-Xem [session.md](session.md) để theo dõi chi tiết từng giai đoạn, thông điệp trao đổi, trạng thái và nơi lưu dữ liệu.
+Xem [protocol.md](protocol.md) để theo dõi đặc tả thông điệp, mã phản hồi/lỗi, quyền, trạng thái, quy tắc thời gian và toàn bộ luồng thi/luyện tập.
 
 1. Server mở `question.db`, tạo bảng nếu đây là lần chạy đầu và nạp **50 câu hỏi mẫu** khi ngân hàng câu hỏi còn rỗng; tự bổ sung từ đúng bộ 20 câu mẫu cũ. Server lắng nghe cổng 5500 và tạo một luồng cho mỗi client.
 2. Người dùng đăng ký, đăng nhập. Tài khoản nào cũng có thể tạo phòng; chỉ **chủ phòng** được bắt đầu phòng. Ngân hàng câu hỏi được chuẩn bị trong seed_questions.c.
@@ -46,7 +46,7 @@ make
 
 Client hiển thị menu và thông báo bằng tiếng Anh. Sau khi tạo phòng, màn hình xác nhận tên phòng, số câu, thời lượng và trạng thái chờ. Danh sách phòng và bảng điểm căn cột theo độ rộng ký tự tiếng Việt UTF-8, thay cho tab. Tên có ký tự CJK hoặc emoji có thể có độ rộng hiển thị khác tùy terminal.
 
-Trong bài thi, nhập số câu rồi Enter để chọn câu, tiếp tục nhập A/B/C/D rồi Enter để lưu hoặc đổi đáp án. Nhập `s` rồi `y` để nộp, hoặc `r` để cập nhật. Kết quả được hiển thị theo số câu đúng/tổng câu; thông báo lỗi giải thích bằng lời thay vì in chuỗi nội bộ. Luyện tập lấy câu lần lượt, Enter trống để bỏ qua; chọn `y` ở cuối để nộp và nhận điểm, lựa chọn khác chỉ hỏi trạng thái rồi về menu.
+Trong cả bài thi và luyện tập, nhập số câu rồi Enter để chọn câu, tiếp tục nhập A/B/C/D rồi Enter để lưu hoặc đổi đáp án. Nhập `s` rồi `y` để nộp, hoặc `r` để cập nhật trạng thái. Kết quả được hiển thị theo số câu đúng/tổng câu; thông báo lỗi giải thích bằng lời thay vì in chuỗi nội bộ. Luyện tập tải các câu ngay sau khi tạo bài, cho chọn lại câu bất kỳ; Enter trống tại lời nhắc đáp án giữ nguyên lựa chọn. Chọn `n` khi xác nhận nộp quay lại danh sách câu để tiếp tục làm bài. Client hiện kết quả sau khi nộp hoặc lấy được điểm tự chấm rồi mới quay về menu trong luồng bình thường.
 
 Phần hiển thị không thay đổi tên lệnh, mã phản hồi, quy tắc CRLF hay cách ghi log. Cổng mặc định của cả server và client là 5500; vẫn có thể chỉ định cổng khác qua tham số dòng lệnh.
 

@@ -404,29 +404,78 @@ static void practice(void) {
         puts("The practice session information could not be read."); return;
     }
     printf("Practice session %d created with %d questions.\n", id, count);
-    puts("Enter A/B/C/D and press Enter to answer; press Enter without an answer to skip.\nQuestions are shown one at a time.");
+    memset(questions, 0, sizeof(questions));
+    int loaded = 0;
     for (int pos = 1; pos <= count; ++pos) {
         snprintf(msg, sizeof(msg), "QUESTIONS|PRACTICE|%d|%d", id, pos);
-        if (!request(msg) || !ok("Q|")) break;
-        Question q; if (!parse_question(response, &q)) { puts("The question could not be read."); break; }
-        print_question(pos, &q);
-        long long remaining = end_at - (long long)time(NULL);
-        printf("Question %d/%d   Time remaining: %lld seconds\n", pos, count, remaining > 0 ? remaining : 0);
-        if (!ask_until("Answer A/B/C/D (Enter to skip): ", input, sizeof(input), end_at)) break;
-        if (strlen(input) == 1 && strchr("ABCDabcd", input[0])) {
-            snprintf(msg, sizeof(msg), "ANSWER|PRACTICE|%d|%d|%c", id, pos, toupper((unsigned char)input[0]));
-            if (!request(msg)) return;
-            if (!ok("OK|ANSWER_SAVED")) break;
-            printf("Answer %c saved for question %d.\n", toupper((unsigned char)input[0]), pos);
-        } else if (*input) {
-            puts("Invalid choice. No answer was saved for this question.");
-        } else {
-            puts("This question was skipped.");
+        if (!request(msg)) return;
+        if (!strcmp(response, "ERR|PRACTICE_CLOSED")) break;
+        if (!ok("Q|")) return;
+        if (!parse_question(response, &questions[pos - 1])) {
+            puts("The question could not be read."); return;
         }
+        ++loaded;
     }
-    if (!ask_until("Practice: y to submit; any other key checks status and returns to the menu: ", choice, sizeof(choice), end_at)) strcpy(choice, "y");
-    snprintf(msg, sizeof(msg), "%s|PRACTICE|%d", !strcmp(choice, "y") ? "SUBMIT" : "STATUS", id);
-    if (request(msg)) show_response();
+    if (loaded == count)
+        for (int i = 0; i < count; ++i) print_question(i + 1, &questions[i]);
+    puts("\nPRACTICE INSTRUCTIONS\n"
+         "- Enter a question number and press Enter to select it.\n"
+         "- Enter A, B, C, or D to save your answer; Enter keeps the current answer.\n"
+         "- Select any question again to change its answer before submission or expiry.\n"
+         "- Enter s to submit, or r to refresh the status.\n"
+         "- Your result is shown after submission or automatic grading.");
+    for (;;) {
+        snprintf(msg, sizeof(msg), "STATUS|PRACTICE|%d", id);
+        if (!request(msg)) return;
+        if (!strncmp(response, "SCORE|PRACTICE|", 15)) { show_response(); return; }
+        if (strncmp(response, "STATUS|PRACTICE|RUNNING|", 24)) { show_response(); return; }
+        if (loaded != count) { puts("The received practice questions are incomplete."); return; }
+        if (end_at <= (long long)time(NULL)) { sleep_ms(100); continue; }
+        int answered = 0;
+        for (int i = 0; i < count; ++i) if (questions[i].selected) ++answered;
+        printf("\nPractice %d   Questions: %d   Answered: %d/%d   Time remaining: %lld seconds\n",
+               id, count, answered, count, end_at - (long long)time(NULL));
+        for (int i = 0; i < count; ++i)
+            printf("%d. %s [%c]\n", i + 1, questions[i].text, questions[i].selected ? questions[i].selected : '-');
+        if (!ask_until("Enter a question number to answer/change, s to submit, or r to refresh: ", input, sizeof(input), end_at)) {
+            if (!stdin_closed) continue;
+            strcpy(input, "s"); /* Submit saved answers if redirected input ends. */
+            strcpy(choice, "y");
+        } else if (!strcmp(input, "r")) continue;
+        else if (!strcmp(input, "s")) {
+            if (!ask_until("Submit now? Answers cannot be changed after submission (y/n): ", choice, sizeof(choice), end_at)) continue;
+        } else {
+            char *end;
+            long pos = strtol(input, &end, 10);
+            if (!*input || *end || pos < 1 || pos > count) {
+                printf("Enter a question number from 1 to %d.\n", count); continue;
+            }
+            print_question((int)pos, &questions[pos - 1]);
+            if (!ask_until("Answer A/B/C/D (Enter to keep current answer): ", choice, sizeof(choice), end_at)) continue;
+            if (!*choice) { puts("Your current answer was kept."); continue; }
+            if (strlen(choice) != 1 || !strchr("ABCDabcd", choice[0])) {
+                puts("Enter one answer: A, B, C, or D."); continue;
+            }
+            char answer = (char)toupper((unsigned char)choice[0]);
+            snprintf(msg, sizeof(msg), "ANSWER|PRACTICE|%d|%ld|%c", id, pos, answer);
+            if (!request(msg)) return;
+            if (!strcmp(response, "ERR|PRACTICE_CLOSED")) continue;
+            if (ok("OK|ANSWER_SAVED")) {
+                questions[pos - 1].selected = answer;
+                printf("Answer %c saved for question %ld.\n", answer, pos);
+            }
+            continue;
+        }
+        if (!strcmp(choice, "n") || !strcmp(choice, "N")) {
+            puts("Submission cancelled. You can continue answering or changing answers."); continue;
+        }
+        if (strcmp(choice, "y") && strcmp(choice, "Y")) { puts("Please enter y or n."); continue; }
+        snprintf(msg, sizeof(msg), "SUBMIT|PRACTICE|%d", id);
+        if (!request(msg)) return;
+        if (!strncmp(response, "SCORE|PRACTICE|", 15)) { show_response(); return; }
+        if (!strcmp(response, "ERR|PRACTICE_CLOSED")) continue; /* Deadline race: retrieve saved score. */
+        show_response(); return;
+    }
 }
 int main(int argc, char **argv) {
 #ifdef _WIN32

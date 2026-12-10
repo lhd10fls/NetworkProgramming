@@ -44,5 +44,7 @@ Chưa TLS hoặc giới hạn thử mật khẩu; PBKDF2 vẫn chạy dưới kh
 - test_activity_log_file: nhiều client ghi log, dữ liệu log còn sau restart, không chứa mật khẩu và vẫn lưu bảng logs.
 - test_client_messages_and_default_port: server và client không truyền tham số dùng cổng 5500; menu, lỗi, xác nhận tạo phòng, bảng phòng, bảng điểm và kết quả luyện tập hiển thị tiếng Anh; không in chuỗi phản hồi nội bộ; cột tên phòng tiếng Việt được căn với tiêu đề.
 - test_fifty_question_bank_and_upgrade: ngân hàng đủ 50 câu không trùng; nhận đề 50 câu và chấm 50/50; luyện tập 50 câu; nâng đúng bộ mẫu 20 câu lên 50 mà giữ ID, tài khoản và tham chiếu bài thi; restart không thêm trùng; ngân hàng tự chỉnh được giữ nguyên.
+- test_practice_wait_then_expire: hủy nộp vẫn ở trong bài, lấy điểm tự chấm trước khi về menu.
+- test_practice_select_and_change_answers: chọn câu không theo thứ tự, đổi đáp án sai sang đúng, kiểm tra lựa chọn hiện tại, dữ liệu không hợp lệ, Enter giữ lựa chọn, làm mới và hủy nộp; xác minh điểm và lựa chọn cuối cùng trong SQLite; chặn sửa sau nộp.
 
 Đây là kiểm thử tích hợp trên socket thật. Không suy ra chất lượng từ số dòng test; các kiểm tra so sánh trực tiếp dữ liệu và trạng thái kỳ vọng.

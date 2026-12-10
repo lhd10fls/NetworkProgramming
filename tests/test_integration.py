@@ -154,13 +154,13 @@ def test_text_protocol():
             assert owner.recv().startswith("121")
             assert owner.recv().startswith("121")
             ui = subprocess.run([str(CLIENT), "127.0.0.1", str(port)],
-                                input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
+                                input="2\nowner\npw\n6\n1\n30\n1\nA\ns\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
             # Use an account without another active session.
             assert "This account is already logged in on another connection." in ui.stdout
             assert owner.ask("LOGOUT") == "112"
             ui = subprocess.run([str(CLIENT), "127.0.0.1", str(port)],
-                                input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
+                                input="2\nowner\npw\n6\n1\n30\n1\nA\ns\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
             assert ui.returncode == 0 and "PRACTICE RESULT" in ui.stdout
             assert "You answered" in ui.stdout and "SCORE|PRACTICE" not in ui.stdout
@@ -373,7 +373,7 @@ def test_client_messages_and_default_port():
             commands = ("1\nui_default\npw\n2\nui_default\nwrong\n2\nui_default\npw\n99\n"
                         "3\nmissing_room\n4\nrestricted\n"
                         "2\nPhòng học\n2\n60\n1\n4\nPhòng học\n5\ncompleted\n"
-                        "6\n1\n30\nA\ny\n6\n1\n30\nA\nn\n7\n"
+                        "6\n1\n30\n1\nA\ns\ny\n6\n1\n30\n1\nA\ns\nn\ns\nx\ns\ny\n7\n"
                         "1\nnew_ui\npw\n0\n")
             ui = subprocess.run([str(CLIENT)], input=commands, text=True, encoding="utf-8",
                                 capture_output=True, timeout=15, cwd=folder)
@@ -384,11 +384,15 @@ def test_client_messages_and_default_port():
                          "Please select an option from 0 to 7.", "Room created successfully!",
                          "Room name: Phòng học", "ROOM LIST", "Waiting",
                          "No participants have joined.", "ROOM RESULTS: completed", "Early submission",
-                         "PRACTICE RESULT", "Practice is running.",
+                         "PRACTICE RESULT", "PRACTICE INSTRUCTIONS", "Submission cancelled.",
+                         "Please enter y or n.",
                          "You have been logged out.", "Registration successful."):
                 assert text in ui.stdout, (text, ui.stdout)
             for raw in ("ERR|", "OK|", "SCORE|", "STATUS|"):
                 assert raw not in ui.stdout, ui.stdout
+            assert ui.stdout.count('=== PRACTICE RESULT ===') == 2
+            waiting = ui.stdout.split('Submission cancelled.', 1)[1]
+            assert 'MAIN MENU' not in waiting.split('=== PRACTICE RESULT ===', 1)[0]
             # UTF-8 Vietnamese column contents align with their headers.
             lines = ui.stdout.splitlines()
             header = next(line for line in lines if line.startswith("Room name  "))
@@ -478,10 +482,113 @@ def test_fifty_question_bank_and_upgrade():
             stop_server(server)
 
 
+def test_practice_wait_then_expire():
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder) / 'question.db'
+        port = port_available()
+        server = start_server(port, db_path, seed=True, cwd=folder)
+        ui = None
+        output_path = Path(folder) / 'practice-client.txt'
+        try:
+            with output_path.open('wb') as output:
+                ui = subprocess.Popen([str(CLIENT), '127.0.0.1', str(port)],
+                                      stdin=subprocess.PIPE, stdout=output, stderr=output, cwd=folder)
+                ui.stdin.write(b'1\nwaiter\npw\n2\nwaiter\npw\n6\n1\n60\n1\nA\ns\nn\n')
+                ui.stdin.flush()
+                for _ in range(100):
+                    text = output_path.read_text(encoding='utf-8')
+                    if 'Submission cancelled.' in text and text.count('Enter a question number to answer/change') >= 3:
+                        break
+                    time.sleep(.05)
+                assert 'Submission cancelled.' in text and text.count('Enter a question number to answer/change') >= 3, text
+                assert text.count('=== MAIN MENU') == 1 and 'PRACTICE RESULT' not in text
+                with closing(sqlite3.connect(db_path)) as db:
+                    assert db.execute('SELECT score FROM practices').fetchone()[0] is None
+                    # Advance this isolated fixture's deadline, then let the real
+                    # server monitor grade it while the client stays on screen.
+                    db.execute('UPDATE practices SET end_at=?', (int(time.time())-1,))
+                    db.commit()
+                for _ in range(100):
+                    with closing(sqlite3.connect(db_path)) as db:
+                        score = db.execute('SELECT score FROM practices').fetchone()[0]
+                    if score is not None:
+                        break
+                    time.sleep(.05)
+                assert score is not None
+                ui.communicate(input=b'r\n0\n', timeout=5)
+            text = output_path.read_text(encoding='utf-8')
+            assert ui.returncode == 0 and text.count('=== PRACTICE RESULT ===') == 1, text
+            after_wait = text.split('Submission cancelled.', 1)[1]
+            assert after_wait.index('PRACTICE RESULT') < after_wait.index('MAIN MENU')
+        finally:
+            if ui and ui.poll() is None:
+                ui.kill()
+                ui.communicate()
+            stop_server(server)
+
+
+def test_practice_select_and_change_answers():
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder) / 'question.db'
+        port = port_available()
+        server = start_server(port, db_path, seed=True, cwd=folder)
+        ui = None
+        output_path = Path(folder) / 'practice-edit.txt'
+        try:
+            with output_path.open('wb') as output:
+                ui = subprocess.Popen([str(CLIENT), '127.0.0.1', str(port)],
+                                      stdin=subprocess.PIPE, stdout=output, stderr=output, cwd=folder)
+                ui.stdin.write(b'1\neditor\npw\n2\neditor\npw\n6\n2\n60\n')
+                ui.stdin.flush()
+                for _ in range(100):
+                    text = output_path.read_text(encoding='utf-8')
+                    if 'Enter a question number to answer/change' in text:
+                        break
+                    time.sleep(.05)
+                assert 'PRACTICE INSTRUCTIONS' in text, text
+                with closing(sqlite3.connect(db_path)) as db:
+                    correct = dict(db.execute('SELECT pq.position,q.correct FROM practice_questions pq JOIN questions q ON q.id=pq.question_id ORDER BY pq.position').fetchall())
+                wrong = next(answer for answer in 'ABCD' if answer != correct[1])
+                commands = (f'2\n{correct[2]}\n1\n{wrong}\n1\n{correct[1]}\n'
+                            '3\n1\nE\n1\n\nr\ns\nn\ns\ny\n0\n')
+                ui.communicate(input=commands.encode('utf-8'), timeout=10)
+            text = output_path.read_text(encoding='utf-8')
+            assert ui.returncode == 0, text
+            assert f'Answer {wrong} saved for question 1.' in text
+            assert f'Answer {correct[1]} saved for question 1.' in text
+            assert f'Saved answer: {correct[1]}' in text
+            assert 'Enter a question number from 1 to 2.' in text
+            assert 'Enter one answer: A, B, C, or D.' in text
+            assert 'Your current answer was kept.' in text
+            assert 'Submission cancelled.' in text
+            assert text.count('=== PRACTICE RESULT ===') == 1
+            assert 'You answered 2/2 questions correctly.' in text
+            waiting = text.split('Submission cancelled.', 1)[1]
+            assert waiting.index('PRACTICE RESULT') < waiting.index('MAIN MENU')
+            with closing(sqlite3.connect(db_path)) as db:
+                assert dict(db.execute('SELECT position,selected FROM practice_answers').fetchall()) == correct
+                score, submitted_at = db.execute('SELECT score,submitted_at FROM practices').fetchone()
+                assert score == 2 and submitted_at is not None
+            # The server rejects edits after submission, including after relogin.
+            peer = Peer(port)
+            try:
+                wait_for_login(peer, 'editor')
+                assert peer.ask('ANSWER PRACTICE 1 1 A') == '409 PRACTICE_CLOSED'
+                assert peer.ask('SUBMIT PRACTICE 1') == '133 "2" "2"'
+            finally:
+                peer.close()
+        finally:
+            if ui and ui.poll() is None:
+                ui.kill()
+                ui.communicate()
+            stop_server(server)
+
+
 if __name__ == "__main__":
     for test in (test_text_protocol, test_sessions_results_restart, test_quoting_escape_and_validation,
                  test_activity_log_file, test_client_messages_and_default_port,
-                 test_fifty_question_bank_and_upgrade):
+                 test_fifty_question_bank_and_upgrade, test_practice_wait_then_expire,
+                 test_practice_select_and_change_answers):
         test()
         print(f"PASS: {test.__name__}")
     print("All text protocol integration checks passed.")
