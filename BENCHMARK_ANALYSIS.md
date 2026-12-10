@@ -43,5 +43,6 @@ Chưa TLS hoặc giới hạn thử mật khẩu; PBKDF2 vẫn chạy dưới kh
 - test_quoting_escape_and_validation: khoảng trắng, tiếng Việt, dấu ngoặc kép, backslash được round-trip; chuỗi thiếu ngoặc/escape sai nhận 400; dữ liệu không hợp lệ, sai mật khẩu, không đủ câu, phòng chưa có người, tự chấm luyện tập.
 - test_activity_log_file: nhiều client ghi log, dữ liệu log còn sau restart, không chứa mật khẩu và vẫn lưu bảng logs.
 - test_client_messages_and_default_port: server và client không truyền tham số dùng cổng 5500; menu, lỗi, xác nhận tạo phòng, bảng phòng, bảng điểm và kết quả luyện tập hiển thị tiếng Việt; không in chuỗi phản hồi nội bộ; cột tên phòng tiếng Việt được căn với tiêu đề.
+- test_fifty_question_bank_and_upgrade: ngân hàng đủ 50 câu không trùng; nhận đề 50 câu và chấm 50/50; luyện tập 50 câu; nâng đúng bộ mẫu 20 câu lên 50 mà giữ ID, tài khoản và tham chiếu bài thi; restart không thêm trùng; ngân hàng tự chỉnh được giữ nguyên.
 
 Đây là kiểm thử tích hợp trên socket thật. Không suy ra chất lượng từ số dòng test; các kiểm tra so sánh trực tiếp dữ liệu và trạng thái kỳ vọng.

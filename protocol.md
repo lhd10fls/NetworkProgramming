@@ -51,7 +51,7 @@ TAB không được dùng thay dấu cách. Giữa các trường dữ liệu c�
 
 Username và tên phòng được đối chiếu theo giá trị lưu trong SQLite với so sánh mặc định có phân biệt hoa/thường; không có bước tự chuyển chữ hoa/thường hoặc chuẩn hóa Unicode. Điểm là số câu đúng, không tự quy đổi sang thang 10. Câu không có lựa chọn không được tính đúng.
 
-Ngân hàng mẫu có 20 câu. Chọn 30 câu vẫn nằm trong giới hạn thiết kế 1–50 nhưng không đủ ngân hàng, nên trả `409 NOT_ENOUGH_QUESTIONS`. Không lặp lại câu để bù số lượng.
+Ngân hàng mẫu có 50 câu nên đáp ứng toàn bộ khoảng chọn 1–50. Nếu dùng ngân hàng tự chuẩn bị có ít câu hơn số yêu cầu, server trả `409 NOT_ENOUGH_QUESTIONS`; không lặp lại câu để bù số lượng.
 
 ## 3. Request — yêu cầu từ client
 
@@ -262,7 +262,7 @@ C: START ROOM PhongA\r\n
 S: 409 NO_PARTICIPANTS\r\n
 ```
 
-C:/S: chỉ là nhãn minh họa phía gửi, không thuộc thông điệp. Ví dụ giả định ngân hàng có 20 câu và người gửi đã đăng nhập, là chủ phòng.
+C:/S: chỉ là nhãn minh họa phía gửi, không thuộc thông điệp. Ví dụ lỗi thiếu câu giả định đang dùng ngân hàng tự chuẩn bị chỉ có 20 câu; người gửi đã đăng nhập và là chủ phòng.
 
 ## 7. Trạng thái, quyền và luồng trao đổi
 
@@ -346,7 +346,7 @@ Sơ đồ mô tả các trao đổi được giao thức hỗ trợ; giao diện
 - net.c: gửi/nhận dòng CRLF, quoting, ROW và ánh xạ mã. Dấu | là biểu diễn trường nội bộ, không truyền trên mạng. Các tên hành động nội bộ có cùng ACTION và SCOPE với request.
 - server.c: phân tích ACTION/SCOPE, kiểm tra quyền/trạng thái, xử lý SQLite và phát sự kiện. Bộ câu, lựa chọn và kết quả dùng các bảng riêng cho hai loại bài.
 - client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ để xử lý, sau đó hiển thị thông báo tiếng Việt, điểm dạng số đúng/tổng câu và bảng kết quả; mã và cấu trúc trên socket không thay đổi.
-- Ngân hàng mẫu quản lý ở seed_questions.c, nạp khi bảng questions rỗng. users.role là cột lưu trữ không dùng để kiểm soát quyền; quyền được xác định từ người sở hữu/thành viên trong database.
+- Ngân hàng mẫu có 50 câu, quản lý ở seed_questions.c; nạp khi bảng questions rỗng hoặc bổ sung từ đúng bộ 20 câu mẫu cũ, giữ nguyên dữ liệu đã lưu. users.role là cột lưu trữ không dùng để kiểm soát quyền; quyền được xác định từ người sở hữu/thành viên trong database.
 - Chưa TLS hoặc giới hạn đăng nhập sai; PBKDF2 bảo vệ khi lưu, không mã hóa mạng. Chưa heartbeat/timeout nhận tổng quát. Khóa database chung và thăm dò AWAIT giới hạn khả năng chịu tải.
 - Giao thức cho lấy lại đề/điểm sau LOGIN, nhưng UI chưa có menu khôi phục bài đang chạy riêng. Phiên mất khi server khởi động lại; dữ liệu SQLite còn nếu dùng cùng file.
 - Bộ test tests/test_integration.py dùng TCP thật và database tạm: phân mảnh/gộp dòng, quoting/escape, UTF-8, phiên trùng/đóng AWAIT, khôi phục lựa chọn, không lộ đáp án, điểm, nhiều thành viên, restart và UI thật.

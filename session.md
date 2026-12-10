@@ -20,7 +20,7 @@ Mọi tài khoản có cùng quyền cơ bản. Người tạo phòng là chủ 
 2. Chạy server với cổng và đường dẫn database. Không truyền tham số thì dùng cổng 5500 và question.db trong thư mục làm việc hiện tại.
 3. init_db mở file SQLite; nếu chưa có thì tạo file. CREATE TABLE IF NOT EXISTS tạo những bảng còn thiếu, không xóa các bản ghi đã có.
 4. Bật khóa ngoại, đặt thời gian chờ khóa database 3 giây.
-5. seed_questions nạp 20 câu tiếng Việt khi bảng questions rỗng, trừ khi EXAM_SKIP_SEED=1. Ngân hàng đã có dữ liệu không tự bị ghi đè.
+5. seed_questions nạp 50 câu tiếng Việt khi bảng questions rỗng, hoặc bổ sung 30 câu khi nhận đúng bộ 20 câu mẫu cũ. Giữ nguyên ID và dữ liệu cũ; ngân hàng tự chỉnh không bị ghi đè. EXAM_SKIP_SEED=1 bỏ qua cả nạp mẫu và bổ sung.
 6. Server tạo socket, bind địa chỉ IPv4/cổng, listen rồi accept kết nối.
 7. Một luồng monitor_thread kiểm tra hết giờ khoảng mỗi 200 ms; mỗi kết nối được một client_thread xử lý.
 
@@ -312,7 +312,7 @@ Khi server dừng, các phiên bộ nhớ mất. Sau khi server chạy lại, d�
 | client.c: practice, join_room, exam_menu | Giao diện luyện tập, chờ phòng và làm bài |
 | client.c: receiver_thread, request | Phối hợp gửi, nhận và sự kiện |
 | net.c | Codec chuỗi, mã số, ROW, CRLF, gửi đủ dữ liệu |
-| seed_questions.c | 20 câu tiếng Việt mẫu |
+| seed_questions.c | 50 câu tiếng Việt mẫu |
 
 ## 10. Lỗi và giới hạn cần giải thích
 

@@ -166,7 +166,7 @@ def test_text_protocol():
             assert "Bạn trả lời đúng" in ui.stdout and "SCORE|PRACTICE" not in ui.stdout
             assert any(ord(c) > 127 for c in ui.stdout)
             with closing(sqlite3.connect(db_path)) as db:
-                assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 20
+                assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 50
                 assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         finally:
             for peer in peers:
@@ -259,7 +259,7 @@ def test_sessions_results_restart():
                 assert shlex.split(reader.ask("RESULTS ROOM lobby")) == expected_results
                 assert '"FINISHED"' in reader.ask("LIST ROOMS")
                 with closing(sqlite3.connect(db_path)) as db:
-                    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 20
+                    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 50
                     assert db.execute("SELECT COUNT(*) FROM exam_answers").fetchone()[0] == 2
                     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
             finally:
@@ -294,7 +294,7 @@ def test_quoting_escape_and_validation():
             assert peer.ask("LOGIN ROOM pw") == "111"
             assert peer.ask("LOGOUT") == "112"
             assert peer.ask("LOGIN codec pw") == "111"
-            assert peer.ask("CREATE PRACTICE 21 30") == "409 NOT_ENOUGH_QUESTIONS"
+            assert peer.ask("CREATE PRACTICE 51 30") == "400 BAD_REQUEST"
             assert peer.ask("START ROOM missing") == "404 ROOM_NOT_FOUND"
             assert peer.ask(f"START ROOM {quoted}") == "409 NO_PARTICIPANTS"
             assert peer.ask("LOGOUT") == "112"
@@ -391,9 +391,90 @@ def test_client_messages_and_default_port():
             stop_server(server)
 
 
+def test_fifty_question_bank_and_upgrade():
+    import shlex
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder) / "question.db"
+        port = port_available()
+        server = start_server(port, db_path, seed=True, cwd=folder)
+        try:
+            peer = login_peer(port, "fifty")
+            try:
+                with closing(sqlite3.connect(db_path)) as db:
+                    bank = db.execute("SELECT * FROM questions ORDER BY id").fetchall()
+                    assert len(bank) == 50 and len({row[1] for row in bank}) == 50
+                    for row in bank:
+                        assert len(row[1].encode('utf-8')) < 208
+                        assert all(len(option.encode('utf-8')) < 108 for option in row[2:6])
+                        assert row[6] in 'ABCD'
+                assert peer.ask("CREATE ROOM full_bank 50 180") == "120"
+                assert peer.ask("JOIN ROOM full_bank") == "122"
+                assert peer.ask("START ROOM full_bank") == "123"
+                payload = shlex.split(peer.ask("QUESTIONS ROOM full_bank"))
+                assert payload[3] == '50' and payload.count('ROW') == 50
+                with closing(sqlite3.connect(db_path)) as db:
+                    rows = db.execute("SELECT rq.position,q.correct FROM room_questions rq JOIN questions q ON q.id=rq.question_id JOIN rooms r ON r.id=rq.room_id WHERE r.name='full_bank' ORDER BY rq.position").fetchall()
+                for pos, correct in rows:
+                    assert peer.ask(f"ANSWER ROOM full_bank {pos} {correct}") == '126'
+                assert peer.ask("SUBMIT ROOM full_bank") == '127 "50" "50"'
+                practice_id = shlex.split(peer.ask('CREATE PRACTICE 50 180'))[1]
+                assert peer.ask(f'QUESTIONS PRACTICE {practice_id} 50').startswith('132 "50"')
+                with closing(sqlite3.connect(db_path)) as db:
+                    row = db.execute("SELECT q.correct FROM practice_questions pq JOIN questions q ON q.id=pq.question_id WHERE practice_id=? AND position=50", (practice_id,)).fetchone()
+                assert peer.ask(f'ANSWER PRACTICE {practice_id} 50 {row[0]}') == '126'
+                assert peer.ask(f'SUBMIT PRACTICE {practice_id}') == '133 "1" "50"'
+            finally:
+                peer.close()
+        finally:
+            stop_server(server)
+        # A separate fixture emulates the original sample bank, with an account
+        # and an existing exam reference that migration must preserve.
+        legacy_path = Path(folder) / 'legacy.db'
+        with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(legacy_path)) as legacy:
+            source.backup(legacy)
+            legacy.execute('DELETE FROM practice_answers')
+            legacy.execute('DELETE FROM practice_questions')
+            legacy.execute('DELETE FROM practices')
+            legacy.execute('DELETE FROM results')
+            legacy.execute('DELETE FROM exam_answers')
+            legacy.execute('DELETE FROM room_questions WHERE question_id > 20')
+            legacy.execute('DELETE FROM questions WHERE id > 20')
+            legacy.commit()
+            original = legacy.execute('SELECT * FROM questions ORDER BY id').fetchall()
+            users = legacy.execute('SELECT * FROM users').fetchall()
+            refs = legacy.execute('SELECT * FROM room_questions').fetchall()
+        for _ in range(2):
+            server = start_server(port, legacy_path, seed=True, cwd=folder)
+            stop_server(server)
+            with closing(sqlite3.connect(legacy_path)) as legacy:
+                assert legacy.execute('SELECT COUNT(*) FROM questions').fetchone()[0] == 50
+                assert legacy.execute('SELECT * FROM questions WHERE id<=20 ORDER BY id').fetchall() == original
+                assert legacy.execute('SELECT * FROM users').fetchall() == users
+                assert legacy.execute('SELECT * FROM room_questions').fetchall() == refs
+                assert legacy.execute('PRAGMA foreign_key_check').fetchall() == []
+        # Modified/custom banks stay unchanged, including EXAM_SKIP_SEED use.
+        with closing(sqlite3.connect(legacy_path)) as legacy:
+            legacy.execute('DELETE FROM questions WHERE id>20')
+            legacy.execute("UPDATE questions SET topic='custom' WHERE id=1")
+            legacy.commit()
+        server = start_server(port, legacy_path, seed=True, cwd=folder)
+        try:
+            peer = Peer(port)
+            try:
+                assert peer.ask('LOGIN fifty pw') == '111'
+                assert peer.ask('CREATE PRACTICE 21 60') == '409 NOT_ENOUGH_QUESTIONS'
+                with closing(sqlite3.connect(legacy_path)) as legacy:
+                    assert legacy.execute('SELECT COUNT(*) FROM questions').fetchone()[0] == 20
+            finally:
+                peer.close()
+        finally:
+            stop_server(server)
+
+
 if __name__ == "__main__":
     for test in (test_text_protocol, test_sessions_results_restart, test_quoting_escape_and_validation,
-                 test_activity_log_file, test_client_messages_and_default_port):
+                 test_activity_log_file, test_client_messages_and_default_port,
+                 test_fifty_question_bank_and_upgrade):
         test()
         print(f"PASS: {test.__name__}")
     print("All text protocol integration checks passed.")

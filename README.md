@@ -6,7 +6,7 @@
 
 Xem [session.md](session.md) để theo dõi chi tiết từng giai đoạn, thông điệp trao đổi, trạng thái và nơi lưu dữ liệu.
 
-1. Server mở `question.db`, tạo bảng nếu đây là lần chạy đầu và nạp **20 câu hỏi mẫu** khi ngân hàng câu hỏi còn rỗng. Server lắng nghe cổng 5500 và tạo một luồng cho mỗi client.
+1. Server mở `question.db`, tạo bảng nếu đây là lần chạy đầu và nạp **50 câu hỏi mẫu** khi ngân hàng câu hỏi còn rỗng; tự bổ sung từ đúng bộ 20 câu mẫu cũ. Server lắng nghe cổng 5500 và tạo một luồng cho mỗi client.
 2. Người dùng đăng ký, đăng nhập. Tài khoản nào cũng có thể tạo phòng; chỉ **chủ phòng** được bắt đầu phòng. Ngân hàng câu hỏi được chuẩn bị trong seed_questions.c.
 3. Chủ phòng tạo phòng với số câu và thời lượng. Server chỉ tạo nếu ngân hàng có đủ câu; câu hỏi được chọn ngẫu nhiên và cố định cho phòng. Trạng thái đầu tiên là `WAITING`.
 4. Người thi `JOIN ROOM` khi phòng còn `WAITING`. Client gửi `AWAIT ROOM` và chờ. Khi chủ phòng gửi `START ROOM`, server đặt một `end_at` chung và trả **toàn bộ đề** cho các client đang chờ. Trạng thái chuyển thành `RUNNING`.
@@ -20,7 +20,7 @@ Mọi trạng thái quan trọng nằm trong SQLite, nên sau khi khởi động
 
 Giao thức mới là dòng văn bản UTF-8 kết thúc CRLF, tham số cách nhau bằng dấu cách; phản hồi bằng mã số. Xem [protocol.md](protocol.md) để biết danh mục đầy đủ. Ví dụ `CREATE ROOM PhongA 2 300`, `JOIN ROOM PhongA`, `START ROOM PhongA`, `ANSWER ROOM PhongA 1 B`. Luyện tập dùng cùng nhóm hành động: `CREATE PRACTICE`, `QUESTIONS PRACTICE`, `ANSWER PRACTICE`, `SUBMIT PRACTICE`. Không còn thêm câu hỏi hoặc đổi mật khẩu qua client/server.
 
-Ngân hàng gồm 20 câu tiếng Việt trong seed_questions.c. SQLite vẫn giữ cấu trúc dữ liệu cũ, nên không cần xóa question.db khi đổi giao thức. Phải biên dịch lại cả client và server. Các chuỗi có dấu | còn trong mã là biểu diễn nội bộ ở giữa codec và nghiệp vụ; trên socket không có dấu | hoặc tiền tố độ dài.
+Ngân hàng gồm 50 câu tiếng Việt trong seed_questions.c. SQLite vẫn giữ cấu trúc dữ liệu cũ, nên không cần xóa question.db khi đổi giao thức. Phải biên dịch lại cả client và server. Các chuỗi có dấu | còn trong mã là biểu diễn nội bộ ở giữa codec và nghiệp vụ; trên socket không có dấu | hoặc tiền tố độ dài.
 
 ## Biên dịch
 
@@ -85,9 +85,9 @@ Mở ít nhất ba terminal:
 .\client.exe 127.0.0.1 5500
 ```
 
-Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Tạo phòng thi**. Khi khởi tạo database rỗng, server nạp 20 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Tham gia phòng thi**. Client sẽ chờ. Quay về terminal 2, chọn **Bắt đầu phòng thi**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Xem kết quả phòng thi** để xem điểm.
+Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Tạo phòng thi**. Khi khởi tạo database rỗng, server nạp 50 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Tham gia phòng thi**. Client sẽ chờ. Quay về terminal 2, chọn **Bắt đầu phòng thi**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Xem kết quả phòng thi** để xem điểm.
 
-Câu hỏi mẫu chỉ được nạp khi bảng `questions` đang rỗng; khởi động lại server không tạo thêm bản sao. File `question.db` dùng cho bộ 20 câu tiếng Việt mới và được tạo tự động nếu chưa có. Các database demo cũ không bị thay đổi; nếu truyền tên file database khác khi chạy server, chương trình sẽ dùng nội dung của file đó. Muốn dùng ngân hàng câu hỏi tự chuẩn bị, đặt `EXAM_SKIP_SEED=1` trước khi chạy server lần đầu, sau đó chuẩn bị dữ liệu SQLite ngoài ứng dụng.
+Server nạp 50 câu khi bảng `questions` rỗng. Nếu database chứa đúng bộ 20 câu mẫu cũ (nội dung, phương án, đáp án, chủ đề và độ khó đều khớp), server chỉ thêm 30 câu mới; giữ nguyên câu cũ, ID và dữ liệu bài thi. Khởi động lại không tạo bản sao; ngân hàng tự chỉnh được giữ nguyên. File `question.db` dùng cho bộ 50 câu tiếng Việt mới và được tạo tự động nếu chưa có. Nếu truyền tên file database khác khi chạy server, chương trình dùng file đó và áp dụng cùng quy tắc nạp/bổ sung mẫu; ngân hàng tự chỉnh không bị thay đổi. Muốn dùng ngân hàng câu hỏi tự chuẩn bị, đặt `EXAM_SKIP_SEED=1` trước khi chạy server lần đầu, sau đó chuẩn bị dữ liệu SQLite ngoài ứng dụng.
 
 Server mặc định dùng cổng `5500` và `question.db`. Client mặc định kết nối `127.0.0.1:5500`.
 
