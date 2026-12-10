@@ -4,7 +4,7 @@ Tài liệu này mô tả thông điệp thực tế giữa client và server. `
 
 ## 1. Vận chuyển và ranh giới thông điệp
 
-- Client và server kết nối qua TCP/IPv4, mặc định cổng 9000.
+- Client và server kết nối qua TCP/IPv4, mặc định cổng 5500.
 - Nội dung ứng dụng là chuỗi UTF-8. TCP vẫn vận chuyển byte và không tự giữ ranh giới thông điệp.
 - Mỗi request, response hoặc sự kiện là **một dòng kết thúc CRLF**, tức hai byte `0D 0A` (`\r\n`). Không gửi nguyên bốn ký tự gạch chéo/r/gạch chéo/n.
 - Bộ nhận chấp nhận dòng nội dung tối đa 65.536 byte, chưa tính CRLF; độ dài tính theo byte UTF-8. Bộ gửi và bộ đệm nội bộ cũng có giới hạn dung lượng: quoting và escape cần thêm chỗ, nên không suy ra mọi nội dung dài 65.536 byte đều gửi được.
@@ -345,7 +345,7 @@ Sơ đồ mô tả các trao đổi được giao thức hỗ trợ; giao diện
 
 - net.c: gửi/nhận dòng CRLF, quoting, ROW và ánh xạ mã. Dấu | là biểu diễn trường nội bộ, không truyền trên mạng. Các tên hành động nội bộ có cùng ACTION và SCOPE với request.
 - server.c: phân tích ACTION/SCOPE, kiểm tra quyền/trạng thái, xử lý SQLite và phát sự kiện. Bộ câu, lựa chọn và kết quả dùng các bảng riêng cho hai loại bài.
-- client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ, nên một số thông báo terminal vẫn có dạng ERR|reason hoặc chuỗi nội bộ; đó không phải dữ liệu thô trên socket.
+- client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ để xử lý, sau đó hiển thị thông báo tiếng Việt, điểm dạng số đúng/tổng câu và bảng kết quả; mã và cấu trúc trên socket không thay đổi.
 - Ngân hàng mẫu quản lý ở seed_questions.c, nạp khi bảng questions rỗng. users.role là cột lưu trữ không dùng để kiểm soát quyền; quyền được xác định từ người sở hữu/thành viên trong database.
 - Chưa TLS hoặc giới hạn đăng nhập sai; PBKDF2 bảo vệ khi lưu, không mã hóa mạng. Chưa heartbeat/timeout nhận tổng quát. Khóa database chung và thăm dò AWAIT giới hạn khả năng chịu tải.
 - Giao thức cho lấy lại đề/điểm sau LOGIN, nhưng UI chưa có menu khôi phục bài đang chạy riêng. Phiên mất khi server khởi động lại; dữ liệu SQLite còn nếu dùng cùng file.

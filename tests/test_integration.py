@@ -42,13 +42,14 @@ class Peer:
         self.sock.close()
 
 
-def start_server(port, db_path, seed=False, cwd=ROOT):
+def start_server(port, db_path, seed=False, cwd=ROOT, use_defaults=False):
     env = os.environ.copy()
     if not seed:
         env["EXAM_SKIP_SEED"] = "1"
     else:
         env.pop("EXAM_SKIP_SEED", None)
-    proc = subprocess.Popen([str(SERVER), str(port), str(db_path)], cwd=cwd, env=env,
+    args = [str(SERVER)] if use_defaults else [str(SERVER), str(port), str(db_path)]
+    proc = subprocess.Popen(args, cwd=cwd, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     for _ in range(100):
         if proc.poll() is not None:
@@ -140,7 +141,9 @@ def test_text_protocol():
                 assert joined == 1
                 assert owner.ask('START ROOM "phong co dau cach"') == "123"
                 stdout, stderr = exam_ui.communicate(input="1\nA\ns\ny\n0\n", timeout=10)
-                assert exam_ui.returncode == 0 and "Your result:" in stdout, stdout + stderr
+                assert exam_ui.returncode == 0 and "KẾT QUẢ BÀI THI" in stdout, stdout + stderr
+                assert "HƯỚNG DẪN LÀM BÀI" in stdout and "Đã lưu đáp án A cho câu 1." in stdout
+                assert "SCORE|" not in stdout and "ERR|" not in stdout
                 assert " A. " in stdout and any(ord(c)>127 for c in stdout)
             finally:
                 if exam_ui.poll() is None:
@@ -154,12 +157,13 @@ def test_text_protocol():
                                 input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
             # Use an account without another active session.
-            assert "ALREADY_LOGGED_IN" in ui.stdout
+            assert "Tài khoản đang được sử dụng trên kết nối khác." in ui.stdout
             assert owner.ask("LOGOUT") == "112"
             ui = subprocess.run([str(CLIENT), "127.0.0.1", str(port)],
                                 input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
-            assert ui.returncode == 0 and "SCORE|PRACTICE" in ui.stdout
+            assert ui.returncode == 0 and "KẾT QUẢ LUYỆN TẬP" in ui.stdout
+            assert "Bạn trả lời đúng" in ui.stdout and "SCORE|PRACTICE" not in ui.stdout
             assert any(ord(c) > 127 for c in ui.stdout)
             with closing(sqlite3.connect(db_path)) as db:
                 assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 20
@@ -347,9 +351,49 @@ def test_activity_log_file():
             stop_server(server)
 
 
+def test_client_messages_and_default_port():
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder) / "question.db"
+        server = start_server(5500, db_path, seed=True, cwd=folder, use_defaults=True)
+        try:
+            owner = login_peer(5500, "ui_default")
+            try:
+                assert owner.ask("CREATE ROOM completed 1 60") == "120"
+                assert owner.ask("JOIN ROOM completed") == "122"
+                assert owner.ask("START ROOM completed") == "123"
+                assert owner.ask("SUBMIT ROOM completed") == '127 "0" "1"'
+                assert owner.ask("LOGOUT") == "112"
+            finally:
+                owner.close()
+            commands = ("1\nui_default\npw\n2\nui_default\nwrong\n2\nui_default\npw\n99\n"
+                        "2\nPhòng học\n2\n60\n1\n4\nPhòng học\n5\ncompleted\n"
+                        "6\n1\n30\nA\ny\n6\n1\n30\nA\nn\n7\n"
+                        "1\nnew_ui\npw\n0\n")
+            ui = subprocess.run([str(CLIENT)], input=commands, text=True, encoding="utf-8",
+                                capture_output=True, timeout=15, cwd=folder)
+            assert ui.returncode == 0, ui.stderr
+            for text in ("127.0.0.1:5500", "Tên tài khoản đã được sử dụng.",
+                         "Tên tài khoản hoặc mật khẩu không đúng.", "Đăng nhập thành công",
+                         "Hãy chọn một chức năng từ 0 đến 7.", "Tạo phòng thành công!",
+                         "Tên phòng: Phòng học", "DANH SÁCH PHÒNG THI", "Chưa bắt đầu",
+                         "Chưa có người tham gia.", "BẢNG ĐIỂM: completed", "Nộp sớm",
+                         "KẾT QUẢ LUYỆN TẬP", "Bài luyện tập đang diễn ra.",
+                         "Đã đăng xuất tài khoản.", "Đăng ký thành công."):
+                assert text in ui.stdout, (text, ui.stdout)
+            for raw in ("ERR|", "OK|", "SCORE|", "STATUS|"):
+                assert raw not in ui.stdout, ui.stdout
+            # UTF-8 Vietnamese column contents align with their headers.
+            lines = ui.stdout.splitlines()
+            header = next(line for line in lines if line.startswith("Tên phòng  "))
+            row = next(line for line in lines if line.startswith("Phòng học  "))
+            assert header.index("Trạng thái") == row.index("Chưa bắt đầu")
+        finally:
+            stop_server(server)
+
+
 if __name__ == "__main__":
     for test in (test_text_protocol, test_sessions_results_restart, test_quoting_escape_and_validation,
-                 test_activity_log_file):
+                 test_activity_log_file, test_client_messages_and_default_port):
         test()
         print(f"PASS: {test.__name__}")
     print("All text protocol integration checks passed.")

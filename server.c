@@ -659,7 +659,7 @@ static void *client_thread(void *arg) {
 
 int main(int argc, char **argv) {
     net_set_server_mode();
-    int port = 9000;
+    int port = 5500;
     if (argc > 1 && !number(argv[1], 1, 65535, &port)) { fprintf(stderr, "Invalid port\n"); return 1; }
     const char *path = argc > 2 ? argv[2] : "question.db";
     if (!net_init() || !init_db(path)) { fprintf(stderr, "Startup failed\n"); return 1; }

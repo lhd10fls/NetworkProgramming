@@ -41,5 +41,7 @@ Chưa TLS hoặc giới hạn thử mật khẩu; PBKDF2 vẫn chạy dưới kh
 - test_text_protocol: vòng đời phòng, UI thật thi/luyện tập, tiếng Việt, nhiều lệnh gộp một lần gửi, tự chấm phòng, điểm luyện tập chính xác.
 - test_sessions_results_restart: chặn login trùng, giải phóng phiên khi đóng AWAIT, khôi phục chính xác từng lựa chọn, đối chiếu toàn bộ trường đề với SQLite để bảo đảm không có trường correct, hash PBKDF2, nhiều thành viên, bảng điểm theo điểm, dữ liệu sau restart và tương thích tài khoản admin cũ.
 - test_quoting_escape_and_validation: khoảng trắng, tiếng Việt, dấu ngoặc kép, backslash được round-trip; chuỗi thiếu ngoặc/escape sai nhận 400; dữ liệu không hợp lệ, sai mật khẩu, không đủ câu, phòng chưa có người, tự chấm luyện tập.
+- test_activity_log_file: nhiều client ghi log, dữ liệu log còn sau restart, không chứa mật khẩu và vẫn lưu bảng logs.
+- test_client_messages_and_default_port: server và client không truyền tham số dùng cổng 5500; menu, lỗi, xác nhận tạo phòng, bảng phòng, bảng điểm và kết quả luyện tập hiển thị tiếng Việt; không in chuỗi phản hồi nội bộ; cột tên phòng tiếng Việt được căn với tiêu đề.
 
 Đây là kiểm thử tích hợp trên socket thật. Không suy ra chất lượng từ số dòng test; các kiểm tra so sánh trực tiếp dữ liệu và trạng thái kỳ vọng.

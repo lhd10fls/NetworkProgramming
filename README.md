@@ -6,7 +6,7 @@
 
 Xem [session.md](session.md) để theo dõi chi tiết từng giai đoạn, thông điệp trao đổi, trạng thái và nơi lưu dữ liệu.
 
-1. Server mở `question.db`, tạo bảng nếu đây là lần chạy đầu và nạp **20 câu hỏi mẫu** khi ngân hàng câu hỏi còn rỗng. Server lắng nghe cổng 9000 và tạo một luồng cho mỗi client.
+1. Server mở `question.db`, tạo bảng nếu đây là lần chạy đầu và nạp **20 câu hỏi mẫu** khi ngân hàng câu hỏi còn rỗng. Server lắng nghe cổng 5500 và tạo một luồng cho mỗi client.
 2. Người dùng đăng ký, đăng nhập. Tài khoản nào cũng có thể tạo phòng; chỉ **chủ phòng** được bắt đầu phòng. Ngân hàng câu hỏi được chuẩn bị trong seed_questions.c.
 3. Chủ phòng tạo phòng với số câu và thời lượng. Server chỉ tạo nếu ngân hàng có đủ câu; câu hỏi được chọn ngẫu nhiên và cố định cho phòng. Trạng thái đầu tiên là `WAITING`.
 4. Người thi `JOIN ROOM` khi phòng còn `WAITING`. Client gửi `AWAIT ROOM` và chờ. Khi chủ phòng gửi `START ROOM`, server đặt một `end_at` chung và trả **toàn bộ đề** cho các client đang chờ. Trạng thái chuyển thành `RUNNING`.
@@ -42,6 +42,14 @@ Cần GCC, `make`, SQLite development headers, OpenSSL development headers và p
 make
 ```
 
+## Giao diện terminal
+
+Client hiển thị menu và thông báo bằng tiếng Việt. Sau khi tạo phòng, màn hình xác nhận tên phòng, số câu, thời lượng và trạng thái chờ. Danh sách phòng và bảng điểm căn cột theo độ rộng ký tự tiếng Việt UTF-8, thay cho tab. Tên có ký tự CJK hoặc emoji có thể có độ rộng hiển thị khác tùy terminal.
+
+Trong bài thi, nhập số câu rồi Enter để chọn câu, tiếp tục nhập A/B/C/D rồi Enter để lưu hoặc đổi đáp án. Nhập `s` rồi `y` để nộp, hoặc `r` để cập nhật. Kết quả được hiển thị theo số câu đúng/tổng câu; thông báo lỗi giải thích bằng lời thay vì in chuỗi nội bộ. Luyện tập lấy câu lần lượt, Enter trống để bỏ qua; chọn `y` ở cuối để nộp và nhận điểm, lựa chọn khác chỉ hỏi trạng thái rồi về menu.
+
+Phần hiển thị không thay đổi tên lệnh, mã phản hồi, quy tắc CRLF hay cách ghi log. Cổng mặc định của cả server và client là 5500; vẫn có thể chỉ định cổng khác qua tham số dòng lệnh.
+
 ## Ghi log hoạt động
 
 Server tự tạo thư mục `logs` và ghi nối tiếp vào `logs/server.log`, tính từ thư mục đang chạy server. Khởi động lại không xóa log cũ. Bảng `logs` trong SQLite vẫn lưu các sự kiện như trước; file log dùng chung cho các database nếu chạy từ cùng một thư mục.
@@ -68,20 +76,20 @@ Mở ít nhất ba terminal:
 
 ```powershell
 # Terminal 1
-.\server.exe 9000 question.db
+.\server.exe 5500 question.db
 
 # Terminal 2: người tạo phòng
-.\client.exe 127.0.0.1 9000
+.\client.exe 127.0.0.1 5500
 
 # Terminal 3: người thi
-.\client.exe 127.0.0.1 9000
+.\client.exe 127.0.0.1 5500
 ```
 
-Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Create room**. Khi khởi tạo database rỗng, server nạp 20 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Join room**. Client sẽ chờ. Quay về terminal 2, chọn **Start room**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Results** để xem điểm.
+Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Tạo phòng thi**. Khi khởi tạo database rỗng, server nạp 20 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Tham gia phòng thi**. Client sẽ chờ. Quay về terminal 2, chọn **Bắt đầu phòng thi**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Xem kết quả phòng thi** để xem điểm.
 
 Câu hỏi mẫu chỉ được nạp khi bảng `questions` đang rỗng; khởi động lại server không tạo thêm bản sao. File `question.db` dùng cho bộ 20 câu tiếng Việt mới và được tạo tự động nếu chưa có. Các database demo cũ không bị thay đổi; nếu truyền tên file database khác khi chạy server, chương trình sẽ dùng nội dung của file đó. Muốn dùng ngân hàng câu hỏi tự chuẩn bị, đặt `EXAM_SKIP_SEED=1` trước khi chạy server lần đầu, sau đó chuẩn bị dữ liệu SQLite ngoài ứng dụng.
 
-Server mặc định dùng cổng `9000` và `question.db`. Client mặc định kết nối `127.0.0.1:9000`.
+Server mặc định dùng cổng `5500` và `question.db`. Client mặc định kết nối `127.0.0.1:5500`.
 
 ## Kiểm thử
 

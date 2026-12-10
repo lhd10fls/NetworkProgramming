@@ -17,7 +17,7 @@ Mọi tài khoản có cùng quyền cơ bản. Người tạo phòng là chủ 
 ## 2. Khởi động server và database
 
 1. Người vận hành biên dịch bằng build-windows.ps1 trên Windows hoặc make trên Linux.
-2. Chạy server với cổng và đường dẫn database. Không truyền tham số thì dùng cổng 9000 và question.db trong thư mục làm việc hiện tại.
+2. Chạy server với cổng và đường dẫn database. Không truyền tham số thì dùng cổng 5500 và question.db trong thư mục làm việc hiện tại.
 3. init_db mở file SQLite; nếu chưa có thì tạo file. CREATE TABLE IF NOT EXISTS tạo những bảng còn thiếu, không xóa các bản ghi đã có.
 4. Bật khóa ngoại, đặt thời gian chờ khóa database 3 giây.
 5. seed_questions nạp 20 câu tiếng Việt khi bảng questions rỗng, trừ khi EXAM_SKIP_SEED=1. Ngân hàng đã có dữ liệu không tự bị ghi đè.
@@ -28,12 +28,12 @@ Nếu mở/khởi tạo database thất bại, server báo Startup failed và kh
 
 ```powershell
 .\build-windows.ps1
-.\server.exe 9000 question.db
+.\server.exe 5500 question.db
 ```
 
 ## 3. Client kết nối và hai luồng làm việc
 
-Client tạo TCP socket và connect tới server. Ví dụ trên cùng máy: client.exe 127.0.0.1 9000. Sau kết nối, client chưa được xác thực.
+Client tạo TCP socket và connect tới server. Ví dụ trên cùng máy: client.exe 127.0.0.1 5500. Sau kết nối, client chưa được xác thực.
 
 - Luồng chính hiện menu, đọc bàn phím và gọi request để gửi một yêu cầu rồi đợi phản hồi.
 - receiver_thread liên tục gọi recv_frame để nhận dữ liệu. Phản hồi chính được chuyển cho luồng chính qua mutex và condition variable. Sự kiện mã 210 được hiển thị riêng.
@@ -57,18 +57,18 @@ sequenceDiagram
 
 | Menu | Request / kết quả chính | Khi hoàn thành |
 |---|---|---|
-| Chưa đăng nhập: 1 Register | REGISTER → 110 | Tạo tài khoản xong, vẫn ở menu đăng nhập |
-| Chưa đăng nhập: 2 Login | LOGIN → 111 | Chuyển sang menu nghiệp vụ |
-| 1 List rooms | LIST ROOMS → 121 | In danh sách rồi quay lại menu |
-| 2 Create room | CREATE ROOM → 120 | Tạo phòng WAITING xong; chưa bắt đầu thi |
-| 3 Join room | JOIN → 122, AWAIT → 124/125/130 | 122 hoàn tất ghi danh; UI tiếp tục chờ và làm bài cho đến điểm hoặc lỗi |
-| 4 Start room | START ROOM → 123 | Chủ phòng quay lại menu, người thi nhận đề trên kết nối riêng |
-| 5 Results | RESULTS ROOM → 129 | In bảng điểm rồi quay lại menu |
-| 6 Practice | CREATE/QUESTIONS/ANSWER/SUBMIT hoặc STATUS PRACTICE | Có điểm là xong bài; nếu chỉ hỏi trạng thái RUNNING và về menu thì bài còn chạy |
-| 7 Logout | LOGOUT → 112 | Về menu đăng nhập, TCP vẫn mở |
-| 0 Exit | Đóng socket | Client kết thúc |
+| Chưa đăng nhập: 1 Đăng ký | REGISTER → 110 | Tạo tài khoản xong, vẫn ở menu đăng nhập |
+| Chưa đăng nhập: 2 Đăng nhập | LOGIN → 111 | Chuyển sang menu nghiệp vụ |
+| 1 Xem danh sách phòng thi | LIST ROOMS → 121 | In danh sách rồi quay lại menu |
+| 2 Tạo phòng thi | CREATE ROOM → 120 | Tạo phòng WAITING xong; chưa bắt đầu thi |
+| 3 Tham gia phòng thi | JOIN → 122, AWAIT → 124/125/130 | 122 hoàn tất ghi danh; UI tiếp tục chờ và làm bài cho đến điểm hoặc lỗi |
+| 4 Bắt đầu phòng thi | START ROOM → 123 | Chủ phòng quay lại menu, người thi nhận đề trên kết nối riêng |
+| 5 Xem kết quả phòng thi | RESULTS ROOM → 129 | In bảng điểm rồi quay lại menu |
+| 6 Luyện tập cá nhân | CREATE/QUESTIONS/ANSWER/SUBMIT hoặc STATUS PRACTICE | Có điểm là xong bài; nếu chỉ hỏi trạng thái RUNNING và về menu thì bài còn chạy |
+| 7 Đăng xuất | LOGOUT → 112 | Về menu đăng nhập, TCP vẫn mở |
+| 0 Thoát | Đóng socket | Client kết thúc |
 
-Trong màn hình thi: nhập số câu để trả lời, r để làm mới, s rồi y để nộp. Lưu một lựa chọn không kết thúc bài. Mã số là dữ liệu socket; client giải mã sang dạng nội bộ để xử lý và có thể hiển thị ERR hoặc chuỗi trường thay vì nguyên mã số.
+Trong màn hình thi: nhập số câu để trả lời, r để làm mới, s rồi y để nộp. Lưu một lựa chọn không kết thúc bài. Mã số là dữ liệu socket; client giải mã sang dạng nội bộ để xử lý rồi hiển thị thông báo tiếng Việt dễ hiểu, không in chuỗi trường nội bộ.
 
 ## 4. Đăng ký, đăng nhập và phiên
 
@@ -99,7 +99,7 @@ Luyện tập không tạo phòng nhiều người và không có JOIN/AWAIT/STA
 
 ### 5.1. Tạo bài và bắt đầu tính giờ
 
-Người dùng chọn menu 6 Practice, nhập số câu và thời lượng. Client gửi trên mạng:
+Người dùng chọn menu 6 Luyện tập cá nhân, nhập số câu và thời lượng. Client gửi trên mạng:
 
 ```text
 CREATE PRACTICE 2 180
@@ -136,7 +136,7 @@ Nếu không nộp, monitor_thread tự chấm bài hết hạn; không có sự
 
 ### 6.1. Chủ phòng tạo phòng
 
-Sau đăng nhập, chủ phòng chọn menu 2 Create room:
+Sau đăng nhập, chủ phòng chọn menu 2 Tạo phòng thi:
 
 ```text
 CREATE ROOM PhongA 2 300
@@ -162,7 +162,7 @@ JOIN kiểm tra phòng còn WAITING và chưa đủ 32 người rồi ghi enroll
 
 Sau JOIN, client tự gửi AWAIT ROOM PhongA. AWAIT là hành động; WAITING là trạng thái. Server giữ yêu cầu chờ tối đa khoảng 30 giây, kiểm tra mỗi 100 ms. Nếu phòng vẫn chờ, trả 124 và client gửi AWAIT lại.
 
-Trên kết nối khác, chủ phòng chọn menu 4 Start room:
+Trên kết nối khác, chủ phòng chọn menu 4 Bắt đầu phòng thi:
 
 ```text
 START ROOM PhongA
@@ -274,7 +274,7 @@ stateDiagram-v2
 6. Server tạo phản hồi nội bộ; send_to_client dùng send_mutex ngăn phản hồi và sự kiện ghi chồng trên cùng socket. Codec đổi sang mã số, dấu cách, ROW và CRLF trên mạng.
 7. receiver_thread phía client giải mã, chuyển phản hồi cho request hoặc hiển thị sự kiện 210.
 
-Ký tự | là dấu phân trường nội bộ, không phải nội dung socket. Tên hành động nội bộ và trên mạng đều dùng CREATE/QUESTIONS/ANSWER/SUBMIT/STATUS có phạm vi ROOM/PRACTICE. Một phản hồi có nhiều ROW vẫn chỉ là một dòng giao thức. Bảng trên terminal được in thành các dòng/cột, tiêu đề và bản ghi dùng khoảng cách tab, không in dấu | làm vạch chia cột.
+Ký tự | là dấu phân trường nội bộ, không phải nội dung socket. Tên hành động nội bộ và trên mạng đều dùng CREATE/QUESTIONS/ANSWER/SUBMIT/STATUS có phạm vi ROOM/PRACTICE. Một phản hồi có nhiều ROW vẫn chỉ là một dòng giao thức. Bảng trên terminal được in thành các dòng/cột, các cột được căn bằng khoảng trắng có tính độ rộng ký tự tiếng Việt UTF-8; trạng thái và hình thức nộp được hiển thị bằng tiếng Việt.
 
 ## 8. Ngắt kết nối, đăng xuất, khởi động lại
 
