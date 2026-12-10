@@ -44,7 +44,7 @@ make
 
 ## Giao diện terminal
 
-Client hiển thị menu và thông báo bằng tiếng Việt. Sau khi tạo phòng, màn hình xác nhận tên phòng, số câu, thời lượng và trạng thái chờ. Danh sách phòng và bảng điểm căn cột theo độ rộng ký tự tiếng Việt UTF-8, thay cho tab. Tên có ký tự CJK hoặc emoji có thể có độ rộng hiển thị khác tùy terminal.
+Client hiển thị menu và thông báo bằng tiếng Anh. Sau khi tạo phòng, màn hình xác nhận tên phòng, số câu, thời lượng và trạng thái chờ. Danh sách phòng và bảng điểm căn cột theo độ rộng ký tự tiếng Việt UTF-8, thay cho tab. Tên có ký tự CJK hoặc emoji có thể có độ rộng hiển thị khác tùy terminal.
 
 Trong bài thi, nhập số câu rồi Enter để chọn câu, tiếp tục nhập A/B/C/D rồi Enter để lưu hoặc đổi đáp án. Nhập `s` rồi `y` để nộp, hoặc `r` để cập nhật. Kết quả được hiển thị theo số câu đúng/tổng câu; thông báo lỗi giải thích bằng lời thay vì in chuỗi nội bộ. Luyện tập lấy câu lần lượt, Enter trống để bỏ qua; chọn `y` ở cuối để nộp và nhận điểm, lựa chọn khác chỉ hỏi trạng thái rồi về menu.
 
@@ -85,7 +85,7 @@ Mở ít nhất ba terminal:
 .\client.exe 127.0.0.1 5500
 ```
 
-Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Tạo phòng thi**. Khi khởi tạo database rỗng, server nạp 50 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Tham gia phòng thi**. Client sẽ chờ. Quay về terminal 2, chọn **Bắt đầu phòng thi**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Xem kết quả phòng thi** để xem điểm.
+Trong terminal 2, đăng ký và đăng nhập, rồi chọn **Create room**. Khi khởi tạo database rỗng, server nạp 50 câu hỏi mẫu **bằng tiếng Việt** về toán học, con vật, cây cối và đời sống; có thể tạo phòng hoặc luyện tập ngay. Client Windows đặt bảng mã console UTF-8 để hiển thị dấu tiếng Việt. Mọi tài khoản đều có quyền tạo phòng; chỉ chủ phòng được bắt đầu phòng. Trong terminal 3, đăng ký và đăng nhập, chọn **Join room**. Client sẽ chờ. Quay về terminal 2, chọn **Start room**; terminal 3 nhận đề và bắt đầu làm. Sau khi nộp hoặc hết giờ, dùng **Room results** để xem điểm.
 
 Server nạp 50 câu khi bảng `questions` rỗng. Nếu database chứa đúng bộ 20 câu mẫu cũ (nội dung, phương án, đáp án, chủ đề và độ khó đều khớp), server chỉ thêm 30 câu mới; giữ nguyên câu cũ, ID và dữ liệu bài thi. Khởi động lại không tạo bản sao; ngân hàng tự chỉnh được giữ nguyên. File `question.db` dùng cho bộ 50 câu tiếng Việt mới và được tạo tự động nếu chưa có. Nếu truyền tên file database khác khi chạy server, chương trình dùng file đó và áp dụng cùng quy tắc nạp/bổ sung mẫu; ngân hàng tự chỉnh không bị thay đổi. Muốn dùng ngân hàng câu hỏi tự chuẩn bị, đặt `EXAM_SKIP_SEED=1` trước khi chạy server lần đầu, sau đó chuẩn bị dữ liệu SQLite ngoài ứng dụng.
 

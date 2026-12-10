@@ -141,8 +141,8 @@ def test_text_protocol():
                 assert joined == 1
                 assert owner.ask('START ROOM "phong co dau cach"') == "123"
                 stdout, stderr = exam_ui.communicate(input="1\nA\ns\ny\n0\n", timeout=10)
-                assert exam_ui.returncode == 0 and "KẾT QUẢ BÀI THI" in stdout, stdout + stderr
-                assert "HƯỚNG DẪN LÀM BÀI" in stdout and "Đã lưu đáp án A cho câu 1." in stdout
+                assert exam_ui.returncode == 0 and "EXAM RESULT" in stdout, stdout + stderr
+                assert "EXAM INSTRUCTIONS" in stdout and "Answer A saved for question 1." in stdout
                 assert "SCORE|" not in stdout and "ERR|" not in stdout
                 assert " A. " in stdout and any(ord(c)>127 for c in stdout)
             finally:
@@ -157,13 +157,13 @@ def test_text_protocol():
                                 input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
             # Use an account without another active session.
-            assert "Tài khoản đang được sử dụng trên kết nối khác." in ui.stdout
+            assert "This account is already logged in on another connection." in ui.stdout
             assert owner.ask("LOGOUT") == "112"
             ui = subprocess.run([str(CLIENT), "127.0.0.1", str(port)],
                                 input="2\nowner\npw\n6\n1\n30\nA\ny\n0\n",
                                 text=True, encoding="utf-8", capture_output=True, timeout=10, cwd=ROOT)
-            assert ui.returncode == 0 and "KẾT QUẢ LUYỆN TẬP" in ui.stdout
-            assert "Bạn trả lời đúng" in ui.stdout and "SCORE|PRACTICE" not in ui.stdout
+            assert ui.returncode == 0 and "PRACTICE RESULT" in ui.stdout
+            assert "You answered" in ui.stdout and "SCORE|PRACTICE" not in ui.stdout
             assert any(ord(c) > 127 for c in ui.stdout)
             with closing(sqlite3.connect(db_path)) as db:
                 assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 50
@@ -365,28 +365,35 @@ def test_client_messages_and_default_port():
                 assert owner.ask("LOGOUT") == "112"
             finally:
                 owner.close()
+            other = login_peer(5500, "other_owner")
+            try:
+                assert other.ask("CREATE ROOM restricted 1 60") == "120"
+            finally:
+                other.close()
             commands = ("1\nui_default\npw\n2\nui_default\nwrong\n2\nui_default\npw\n99\n"
+                        "3\nmissing_room\n4\nrestricted\n"
                         "2\nPhòng học\n2\n60\n1\n4\nPhòng học\n5\ncompleted\n"
                         "6\n1\n30\nA\ny\n6\n1\n30\nA\nn\n7\n"
                         "1\nnew_ui\npw\n0\n")
             ui = subprocess.run([str(CLIENT)], input=commands, text=True, encoding="utf-8",
                                 capture_output=True, timeout=15, cwd=folder)
             assert ui.returncode == 0, ui.stderr
-            for text in ("127.0.0.1:5500", "Tên tài khoản đã được sử dụng.",
-                         "Tên tài khoản hoặc mật khẩu không đúng.", "Đăng nhập thành công",
-                         "Hãy chọn một chức năng từ 0 đến 7.", "Tạo phòng thành công!",
-                         "Tên phòng: Phòng học", "DANH SÁCH PHÒNG THI", "Chưa bắt đầu",
-                         "Chưa có người tham gia.", "BẢNG ĐIỂM: completed", "Nộp sớm",
-                         "KẾT QUẢ LUYỆN TẬP", "Bài luyện tập đang diễn ra.",
-                         "Đã đăng xuất tài khoản.", "Đăng ký thành công."):
+            for text in ("127.0.0.1:5500", "The room is not found.",
+                         "You do not have permission to perform this operation.", "This username is already taken.",
+                         "The username or password is incorrect.", "Login successful",
+                         "Please select an option from 0 to 7.", "Room created successfully!",
+                         "Room name: Phòng học", "ROOM LIST", "Waiting",
+                         "No participants have joined.", "ROOM RESULTS: completed", "Early submission",
+                         "PRACTICE RESULT", "Practice is running.",
+                         "You have been logged out.", "Registration successful."):
                 assert text in ui.stdout, (text, ui.stdout)
             for raw in ("ERR|", "OK|", "SCORE|", "STATUS|"):
                 assert raw not in ui.stdout, ui.stdout
             # UTF-8 Vietnamese column contents align with their headers.
             lines = ui.stdout.splitlines()
-            header = next(line for line in lines if line.startswith("Tên phòng  "))
+            header = next(line for line in lines if line.startswith("Room name  "))
             row = next(line for line in lines if line.startswith("Phòng học  "))
-            assert header.index("Trạng thái") == row.index("Chưa bắt đầu")
+            assert header.index("Status") == row.index("Waiting")
         finally:
             stop_server(server)
 

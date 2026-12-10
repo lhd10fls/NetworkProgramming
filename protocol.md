@@ -345,7 +345,7 @@ Sơ đồ mô tả các trao đổi được giao thức hỗ trợ; giao diện
 
 - net.c: gửi/nhận dòng CRLF, quoting, ROW và ánh xạ mã. Dấu | là biểu diễn trường nội bộ, không truyền trên mạng. Các tên hành động nội bộ có cùng ACTION và SCOPE với request.
 - server.c: phân tích ACTION/SCOPE, kiểm tra quyền/trạng thái, xử lý SQLite và phát sự kiện. Bộ câu, lựa chọn và kết quả dùng các bảng riêng cho hai loại bài.
-- client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ để xử lý, sau đó hiển thị thông báo tiếng Việt, điểm dạng số đúng/tổng câu và bảng kết quả; mã và cấu trúc trên socket không thay đổi.
+- client.c: menu, request và receiver_thread. Client giải mã phản hồi về dạng nội bộ để xử lý, sau đó hiển thị thông báo tiếng Anh, điểm dạng số đúng/tổng câu và bảng kết quả; mã và cấu trúc trên socket không thay đổi.
 - Ngân hàng mẫu có 50 câu, quản lý ở seed_questions.c; nạp khi bảng questions rỗng hoặc bổ sung từ đúng bộ 20 câu mẫu cũ, giữ nguyên dữ liệu đã lưu. users.role là cột lưu trữ không dùng để kiểm soát quyền; quyền được xác định từ người sở hữu/thành viên trong database.
 - Chưa TLS hoặc giới hạn đăng nhập sai; PBKDF2 bảo vệ khi lưu, không mã hóa mạng. Chưa heartbeat/timeout nhận tổng quát. Khóa database chung và thăm dò AWAIT giới hạn khả năng chịu tải.
 - Giao thức cho lấy lại đề/điểm sau LOGIN, nhưng UI chưa có menu khôi phục bài đang chạy riêng. Phiên mất khi server khởi động lại; dữ liệu SQLite còn nếu dùng cùng file.
